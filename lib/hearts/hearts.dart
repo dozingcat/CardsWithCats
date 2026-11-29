@@ -11,9 +11,9 @@ enum MoonShooting {
   // TODO: Allow option of subtracting 26 from the shooter's score.
 }
 
-final queenOfSpades = SuitedCard(Rank.queen, Suit.spades);
-final jackOfDiamonds = SuitedCard(Rank.jack, Suit.diamonds);
-final twoOfClubs = SuitedCard(Rank.two, Suit.clubs);
+const queenOfSpades = SuitedCard(Rank.queen, Suit.spades);
+const jackOfDiamonds = SuitedCard(Rank.jack, Suit.diamonds);
+const twoOfClubs = SuitedCard(Rank.two, Suit.clubs);
 
 class HeartsRuleSet {
   int numPlayers = 4;

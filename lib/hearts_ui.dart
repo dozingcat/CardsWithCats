@@ -695,22 +695,45 @@ class EndOfRoundDialog extends StatelessWidget {
       return "You lose :(";
     }
 
+    Widget matchOverRow() {
+      return Row(
+        mainAxisAlignment: MainAxisAlignment.center,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _paddingAll(
+              10,
+              Text(matchOverMessage(),
+                  style: const TextStyle(fontSize: 26))),
+        ],
+      );
+    }
+
+    final round = match.currentRound;
+    final shooter = (round.rules.moonShooting == MoonShooting.disabled) ? null : moonShooter(round.previousTricks);
+
+    Widget moonShootRow() {
+      const moonMessageStyle = TextStyle(fontSize: 18);
+      return Padding(padding: const EdgeInsets.only(top: 10), child:
+        Row(
+          mainAxisAlignment: MainAxisAlignment.center,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (shooter == 0)
+              const Text("You", style: moonMessageStyle)
+            else
+              Image.asset(catImageForIndex(catImageIndices[shooter!]), height: moonMessageStyle.fontSize! * 1.3),
+            const Text(" shot the moon!", style: moonMessageStyle),
+          ],
+        ));
+    }
+
     final dialog = Center(
         child: Transform.scale(scale: layout.dialogScale(), child: Dialog(
             insetPadding: EdgeInsets.zero,
             backgroundColor: dialogBackgroundColor,
             child: FittedBox(fit: .scaleDown, child: Column(mainAxisSize: MainAxisSize.min, children: [
-              if (match.isMatchOver())
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    _paddingAll(
-                        10,
-                        Text(matchOverMessage(),
-                            style: const TextStyle(fontSize: 26))),
-                  ],
-                ),
+              if (match.isMatchOver()) matchOverRow(),
+              if (shooter != null) moonShootRow(),
               _paddingAll(
                   10,
                   Table(
