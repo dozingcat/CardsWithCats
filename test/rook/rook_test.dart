@@ -25,7 +25,7 @@ RookRound playingRound(List<String> hands, {Suit trump = Suit.spades, int declar
 
 void main() {
   test("Deck", () {
-    final deck = rookDeckCards();
+    final deck = rookDeckCards;
     expect(deck.length, 41);
     expect(deck.toSet().length, 41);
     expect(pointsForCards(deck, RookRuleSet()), 120);
@@ -402,7 +402,7 @@ void main() {
           final hypo = possibleRoundForPlayer(round, player, rng)!;
           expect(hypo.players[player].hand, round.players[player].hand);
           final allCards = [...hypo.players.expand((p) => p.hand), ...hypo.finalNest, ...playedCards(hypo)];
-          expect(allCards.toSet(), rookDeckCards().toSet());
+          expect(allCards.toSet(), rookDeckCards.toSet());
           expect(allCards.length, 41);
           for (int p = 0; p < numPlayers; p++) {
             expect(hypo.players[p].hand.length, round.players[p].hand.length);
@@ -556,5 +556,14 @@ void main() {
       expect(round.allPointsTakenAndTricksRemaining(), false);
       expect(round.allPointsTakenAndTricksRemaining(minRequiredTricks: 1), true);
     });
+  });
+
+  test("Declaring and defending teams", () {
+    for (int declarer = 0; declarer < numPlayers; declarer++) {
+      final round = playingRound(["", "", "", ""], declarer: declarer)
+        ..bidHistory = [for (int i = 0; i < numPlayers; i++) PlayerBid(i, i == declarer ? 70 : null)];
+      expect(round.declaringTeam(), declarer % 2);
+      expect(round.defendingTeam(), 1 - declarer % 2);
+    }
   });
 }

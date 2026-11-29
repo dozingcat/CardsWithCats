@@ -22,7 +22,7 @@ List<PlayingCard> playedCards(RookRound round) => [
 // Cards whose location is unknown to `player`: not in their hand, not played,
 // and not in the nest if they're the declarer and chose the discards.
 Set<PlayingCard> unseenCards(RookRound round, int player) {
-  final unseen = rookDeckCards().toSet();
+  final unseen = rookDeckCards.toSet();
   unseen.removeAll(round.players[player].hand);
   unseen.removeAll(playedCards(round));
   if (round.contract?.declarer == player) {
@@ -440,7 +440,7 @@ List<int> simulateDeclarerPoints({
   required Random rng,
   RookChooseCardFn playFn = chooseCardHeuristic,
 }) {
-  final others = rookDeckCards().where((c) => !hand.contains(c)).toList();
+  final others = rookDeckCards.where((c) => !hand.contains(c)).toList();
   final results = <int>[];
   for (int d = 0; d < numDeals; d++) {
     others.shuffle(rng);
@@ -525,7 +525,7 @@ int? maxBidForHand(RookRound round, int player, Random rng, [RookBidParams? para
     numDeals: params.numDeals,
     rng: rng,
   );
-  final totalPoints = pointsForCards(rookDeckCards(), rules);
+  final totalPoints = pointsForCards(rookDeckCards, rules);
   final partnerHasBid = round.bidHistory.any((b) => !b.isPass && b.player == (player + 2) % numPlayers);
   final bonus = partnerHasBid ? params.partnerBidBonus : 0;
   int? best;
@@ -543,7 +543,7 @@ int? chooseBid(RookRound round, int playerIndex, Random rng, [RookBidParams? bid
   final rules = round.rules;
   final high = highBid(round.bidHistory);
   final hasRook = round.players[playerIndex].hand.contains(joker);
-  final withoutRookLimit = pointsForCards(rookDeckCards(), rules) - rules.pointsForJoker;
+  final withoutRookLimit = pointsForCards(rookDeckCards, rules) - rules.pointsForJoker;
   if (params.respectRookLimit &&
       hasRook &&
       high != null &&
