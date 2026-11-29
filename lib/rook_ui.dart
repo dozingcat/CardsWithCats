@@ -333,7 +333,10 @@ class RookMatchState extends State<RookMatchDisplay> {
       final hasRook = trick.cards.contains(joker);
       final otherPoints = pointsForCards(trick.cards.where((c) => c != joker), round.rules);
       if (trick.winner != 0 && otherPoints >= (hasRook ? 10 : 20)) {
-        playerMoods[trick.winner] = Mood.happy;
+        // The declaring team isn't happy if the contract has already been set.
+        if (trick.winner % numTeams == round.defendingTeam() || !_hasContractBeenSet()) {
+          playerMoods[trick.winner] = Mood.happy;
+        }
       }
       if (_wasContractSetByLastTrick()) {
         final declarerTeam = round.contract!.declarer % numTeams;
@@ -344,16 +347,21 @@ class RookMatchState extends State<RookMatchDisplay> {
     }
   }
 
+  bool _hasContractBeenSet() {
+    final maxDefenderPoints = pointsForCards(rookDeckCards, round.rules) - round.contract!.bid;
+    final defenderPoints = round.teamPointsTaken()[round.defendingTeam()];
+    return defenderPoints > maxDefenderPoints;
+  }
+
   // Whether the most recent trick was the one that gave the defenders more
   // points than the declaring team can afford to lose, so that the contract
   // can't be made. The nest only counts after the last trick.
   bool _wasContractSetByLastTrick() {
-    final contract = round.contract!;
-    final defenderTeam = 1 - contract.declarer % numTeams;
-    final maxDefenderPoints = pointsForCards(rookDeckCards(), round.rules) - contract.bid;
+    final defenderTeam = round.defendingTeam();
+    final maxDefenderPoints = pointsForCards(rookDeckCards, round.rules) - round.contract!.bid;
     final tricks = round.previousTricks;
     final before = teamPointsForTricks(tricks.sublist(0, tricks.length - 1), const [], round.rules);
-    final after = teamPointsForTricks(tricks, round.isOver() ? round.finalNest : const [], round.rules);
+    final after = round.teamPointsTaken();
     return before[defenderTeam] <= maxDefenderPoints && after[defenderTeam] > maxDefenderPoints;
   }
 
@@ -464,7 +472,7 @@ class RookMatchState extends State<RookMatchDisplay> {
   Map<PlayingCard, Color> _cardBackgrounds() {
     Map<PlayingCard, Color> backgrounds = {};
     if (widget.tintPointCards) {
-      for (final c in rookDeckCards()) {
+      for (final c in rookDeckCards) {
         if (pointsForCard(c, round.rules) > 0) {
           backgrounds[c] = Colors.tealAccent.shade200;
         }

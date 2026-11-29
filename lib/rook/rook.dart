@@ -71,13 +71,13 @@ class RookRuleSet {
 
 List<Rank> rookDeckRanks = Rank.values.where((r) => r.isHigherThan(.four)).toList();
 
-List<PlayingCard> rookDeckCards() => [
+final List<PlayingCard> rookDeckCards = List.unmodifiable([
   joker,
   for (var r in rookDeckRanks) SuitedCard(r, Suit.clubs),
   for (var r in rookDeckRanks) SuitedCard(r, Suit.diamonds),
   for (var r in rookDeckRanks) SuitedCard(r, Suit.hearts),
   for (var r in rookDeckRanks) SuitedCard(r, Suit.spades),
-];
+]);
 
 int pointsForCard(PlayingCard card, RookRuleSet ruleSet) {
   return switch (card) {
@@ -295,7 +295,7 @@ class RookRound {
     required int dealer,
     required Random rng,
   }) {
-    List<PlayingCard> cards = rookDeckCards();
+    List<PlayingCard> cards = [...rookDeckCards];
     cards.shuffle(rng);
     List<RookPlayer> players = [];
     int numCardsPerPlayer = (cards.length - numNestCards) ~/ numPlayers;
@@ -417,6 +417,8 @@ class RookRound {
   PlayerBid winningBid() => highBid(bidHistory)!;
 
   int declarer() => winningBid().player;
+  int declaringTeam() => declarer() % numTeams;
+  int defendingTeam() => 1 - declaringTeam();
 
   // The cards the declarer chooses discards from: their hand plus the nest.
   List<PlayingCard> declarerAvailableCards() {
@@ -524,9 +526,11 @@ class RookRound {
     }
   }
 
-  // Points from counters captured by each team, including the nest.
+  // Points from counters captured by each team, including the nest if the round
+  // is over.
   List<int> teamPointsTaken() {
-    return teamPointsForTricks(previousTricks, finalNest, rules);
+    final nest = isOver() ? finalNest : const <PlayingCard>[];
+    return teamPointsForTricks(previousTricks, nest, rules);
   }
 
   // Defenders always get their points; the declaring team loses the bid amount
