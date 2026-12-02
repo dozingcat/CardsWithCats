@@ -102,6 +102,8 @@ class _MyHomePageState extends State<MyHomePage> {
   final matchUpdateNotifier = StreamController.broadcast();
   List<int> catIndices = [0, 1, 2, 3];
   final soundPlayer = SoundEffectPlayer();
+  // Shared by the game displays and the cat images.
+  final moodController = PlayerMoodController();
   bool useTintedTrumpCards = false;
   bool claimTricksEnabled = false;
   bool useTintedHeartsPointCards = false;
@@ -127,6 +129,7 @@ class _MyHomePageState extends State<MyHomePage> {
   @override
   void dispose() {
     cardImageSettings.dispose();
+    moodController.dispose();
     super.dispose();
   }
 
@@ -257,6 +260,11 @@ class _MyHomePageState extends State<MyHomePage> {
     });
     preferences.setBool("soundEnabled", enabled);
     soundPlayer.playMadSound();
+  }
+
+  void _petCat(int playerIndex) {
+    moodController.pet(playerIndex);
+    soundPlayer.playHappySound();
   }
 
   void setTintedTrumpCardsEnabled(bool enabled) {
@@ -524,6 +532,7 @@ class _MyHomePageState extends State<MyHomePage> {
     setState(() {
       dialogMode = DialogMode.none;
       matchType = GameType.hearts;
+      moodController.clear();
     });
   }
 
@@ -535,6 +544,7 @@ class _MyHomePageState extends State<MyHomePage> {
     setState(() {
       dialogMode = DialogMode.none;
       matchType = GameType.spades;
+      moodController.clear();
     });
   }
 
@@ -546,6 +556,7 @@ class _MyHomePageState extends State<MyHomePage> {
     setState(() {
       dialogMode = DialogMode.none;
       matchType = GameType.ohHell;
+      moodController.clear();
     });
   }
 
@@ -557,6 +568,7 @@ class _MyHomePageState extends State<MyHomePage> {
     setState(() {
       dialogMode = DialogMode.none;
       matchType = GameType.bridge;
+      moodController.clear();
     });
   }
 
@@ -568,6 +580,7 @@ class _MyHomePageState extends State<MyHomePage> {
     setState(() {
       dialogMode = DialogMode.none;
       matchType = GameType.rook;
+      moodController.clear();
     });
   }
 
@@ -579,6 +592,7 @@ class _MyHomePageState extends State<MyHomePage> {
     setState(() {
       dialogMode = DialogMode.none;
       matchType = GameType.fiveHundred;
+      moodController.clear();
     });
   }
 
@@ -1141,7 +1155,8 @@ class _MyHomePageState extends State<MyHomePage> {
           // The bridge display draws its own player images so that it can
           // rotate them along with the hands when the dummy is shown at top.
           if (matchType != GameType.bridge)
-            ...aiIndices.map((i) => AiPlayerImage(layout: layout, playerIndex: i, catImageIndex: catIndices[i])),
+            ...aiIndices.map((i) => AiPlayerImage(
+                layout: layout, playerIndex: i, catImageIndex: catIndices[i], onTap: () => _petCat(i))),
           if (matchType == GameType.hearts)
             HeartsMatchDisplay(
               initialMatchFn: _initialHeartsMatch,
@@ -1151,6 +1166,7 @@ class _MyHomePageState extends State<MyHomePage> {
               matchUpdateStream: matchUpdateNotifier.stream,
               dialogVisible: dialogMode != DialogMode.none,
               catImageIndices: catIndices,
+              moodController: moodController,
               claimTricksEnabled: claimTricksEnabled,
               soundPlayer: soundPlayer,
               tintPointCards: useTintedHeartsPointCards,
@@ -1168,6 +1184,7 @@ class _MyHomePageState extends State<MyHomePage> {
               matchUpdateStream: matchUpdateNotifier.stream,
               dialogVisible: dialogMode != DialogMode.none,
               catImageIndices: catIndices,
+              moodController: moodController,
               claimTricksEnabled: claimTricksEnabled,
               tintTrumpCards: useTintedTrumpCards,
               soundPlayer: soundPlayer,
@@ -1183,6 +1200,7 @@ class _MyHomePageState extends State<MyHomePage> {
               matchUpdateStream: matchUpdateNotifier.stream,
               dialogVisible: dialogMode != DialogMode.none,
               catImageIndices: catIndices,
+              moodController: moodController,
               claimTricksEnabled: claimTricksEnabled,
               tintTrumpCards: useTintedTrumpCards,
               soundPlayer: soundPlayer,
@@ -1198,6 +1216,7 @@ class _MyHomePageState extends State<MyHomePage> {
               matchUpdateStream: matchUpdateNotifier.stream,
               dialogVisible: dialogMode != DialogMode.none,
               catImageIndices: catIndices,
+              moodController: moodController,
               claimTricksEnabled: claimTricksEnabled,
               tintTrumpCards: useTintedTrumpCards,
               rotateDummyToTop: rotateBridgeDummyToTop,
@@ -1214,6 +1233,7 @@ class _MyHomePageState extends State<MyHomePage> {
               matchUpdateStream: matchUpdateNotifier.stream,
               dialogVisible: dialogMode != DialogMode.none,
               catImageIndices: catIndices,
+              moodController: moodController,
               claimTricksEnabled: claimTricksEnabled,
               tintTrumpCards: useTintedTrumpCards,
               tintPointCards: useTintedRookPointCards,
@@ -1231,12 +1251,16 @@ class _MyHomePageState extends State<MyHomePage> {
               matchUpdateStream: matchUpdateNotifier.stream,
               dialogVisible: dialogMode != DialogMode.none,
               catImageIndices: catIndices,
+              moodController: moodController,
               claimTricksEnabled: claimTricksEnabled,
               tintTrumpCards: useTintedTrumpCards,
               soundPlayer: soundPlayer,
               statsStore: statsStore,
               cardImageSet: cardImageSet,
             ),
+          // Above the game display so that the bubbles are drawn over its
+          // dialogs. Bridge draws its own, for the same reason as the images.
+          if (matchType != GameType.bridge) PlayerMoods(layout: layout, moods: moodController),
           if (dialogMode == DialogMode.mainMenu) _mainMenuDialog(context, layout),
           if (dialogMode == DialogMode.preferences) _preferencesDialog(context, layout),
           if (dialogMode == DialogMode.startMatch) NewGameDialog(

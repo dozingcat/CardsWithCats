@@ -50,6 +50,7 @@ class FiveHundredMatchDisplay extends StatefulWidget {
   final void Function() mainMenuFn;
   final bool dialogVisible;
   final List<int> catImageIndices;
+  final PlayerMoodController moodController;
   final bool tintTrumpCards;
   final bool claimTricksEnabled;
   final Stream matchUpdateStream;
@@ -66,6 +67,7 @@ class FiveHundredMatchDisplay extends StatefulWidget {
     required this.mainMenuFn,
     required this.dialogVisible,
     required this.catImageIndices,
+    required this.moodController,
     required this.tintTrumpCards,
     required this.claimTricksEnabled,
     required this.matchUpdateStream,
@@ -122,7 +124,8 @@ class FiveHundredMatchState extends State<FiveHundredMatchDisplay> {
   // Shown when the human player leads the joker in no trump.
   bool showJokerSuitDialog = false;
   Set<PlayingCard> selectedDiscards = {};
-  Map<int, Mood> playerMoods = {};
+  // Shared with the cat images, which can be petted.
+  PlayerMoodController get playerMoods => widget.moodController;
   bool showScoreOverlay = false;
   bool isClaimingRemainingTricks = false;
   late FiveHundredMatch match;
@@ -718,7 +721,6 @@ class FiveHundredMatchState extends State<FiveHundredMatchDisplay> {
           ),
         if (_shouldShowClaimTricksDialog())
           ClaimRemainingTricksDialog(onOk: _handleClaimTricksDialogOk),
-        PlayerMoods(layout: layout, moods: playerMoods),
         if (_shouldShowScoreOverlay()) _scoreOverlay(),
         if (_shouldShowScoreOverlayToggle()) scoreToggleIconButton(
           layout: layout,

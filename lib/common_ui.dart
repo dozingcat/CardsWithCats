@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:collection';
 import 'dart:math';
 import 'dart:ui';
@@ -232,12 +233,15 @@ class AiPlayerImage extends StatelessWidget {
   final Layout layout;
   final int playerIndex;
   final int? catImageIndex;
+  // Called when the cat is tapped, to pet it.
+  final void Function()? onTap;
 
   const AiPlayerImage({
     super.key,
     required this.layout,
     required this.playerIndex,
     this.catImageIndex,
+    this.onTap,
   });
 
   @override
@@ -264,23 +268,37 @@ class AiPlayerImage extends StatelessWidget {
       }
     })();
     final angle = (playerIndex - 2) * pi / 2;
-    final scale = (playerIndex == 1 || playerIndex == 3) ? imageAspectRatio : 1.0;
+    final isSide = (playerIndex == 1 || playerIndex == 3);
+    final scale = isSide ? imageAspectRatio : 1.0;
+    // The area where the image is drawn, so that taps elsewhere in `rect`
+    // aren't treated as petting.
+    final visibleImageSize = isSide
+        ? Size(playerSize, playerSize * imageAspectRatio)
+        : Size(playerSize * imageAspectRatio, playerSize);
 
     return Positioned.fromRect(
       rect: rect,
-      child: Container(
-        color: Colors.transparent,
-        width: rect.width,
-        height: rect.height,
-        // The image won't naturally take up the full width if rotated 90 degrees,
-        // so in that case scale by the aspect ratio.
-        child: Transform.scale(
-            scale: scale,
-            child: Transform.rotate(
-              angle: angle,
-              child: Image.asset(imagePath, fit: BoxFit.contain),
-            )),
-      ),
+      child: Stack(children: [
+        Container(
+          color: Colors.transparent,
+          width: rect.width,
+          height: rect.height,
+          // The image won't naturally take up the full width if rotated 90 degrees,
+          // so in that case scale by the aspect ratio.
+          child: Transform.scale(
+              scale: scale,
+              child: Transform.rotate(
+                angle: angle,
+                child: Image.asset(imagePath, fit: BoxFit.contain),
+              )),
+        ),
+        if (onTap != null)
+          Center(child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: onTap,
+            child: SizedBox.fromSize(size: visibleImageSize),
+          )),
+      ]),
     );
   }
 }
@@ -471,69 +489,132 @@ class MoodBubble extends StatelessWidget {
   }
 }
 
+// The moods of the players, shared between the game displays (which set
+// moods in response to game events) and the cat images (which can be petted).
+// Games use it like a map from player index to mood. Moods from petting last
+// for `petDuration` unless the game sets a mood for that player; `clear` and
+// `containsValue` ignore them, since games clear moods after every card and
+// check for moods to decide which sounds to play.
+class PlayerMoodController extends ChangeNotifier {
+  static const petDuration = Duration(seconds: 3);
+
+  final Map<int, Mood> _moods = {};
+  // Players who are happy because they were petted, rather than because of
+  // something in the game. Their mood is removed when the timer fires.
+  final Map<int, Timer> _petTimers = {};
+  Timer? _clearTimer;
+
+  Mood? operator [](int player) => _moods[player];
+
+  // Game events take precedence over petting.
+  void operator []=(int player, Mood mood) {
+    _petTimers.remove(player)?.cancel();
+    _moods[player] = mood;
+    notifyListeners();
+  }
+
+  bool containsKey(int player) => _moods.containsKey(player);
+  bool containsValue(Mood mood) => _moods.entries.any((e) => e.value == mood && !isPetted(e.key));
+  bool get isEmpty => _moods.isEmpty;
+  Map<int, Mood> get moods => UnmodifiableMapView(_moods);
+
+  // Whether the player's mood is from being petted.
+  bool isPetted(int player) => _petTimers.containsKey(player);
+
+  // Removes the moods set by the game.
+  void clear() {
+    _clearTimer?.cancel();
+    _clearTimer = null;
+    final numMoods = _moods.length;
+    _moods.removeWhere((player, _) => !isPetted(player));
+    if (_moods.length != numMoods) {
+      notifyListeners();
+    }
+  }
+
+  // Calls `clear` after `delay`, unless it's called before then.
+  void clearAfter(Duration delay) {
+    _clearTimer?.cancel();
+    _clearTimer = Timer(delay, clear);
+  }
+
+  // A happy or very happy cat stays that way. Otherwise the cat is happy for
+  // `petDuration`, and then has no mood. Petting again restarts the timer.
+  void pet(int player) {
+    final mood = _moods[player];
+    if ((mood == Mood.happy || mood == Mood.veryHappy) && !isPetted(player)) {
+      return;
+    }
+    _petTimers.remove(player)?.cancel();
+    _petTimers[player] = Timer(petDuration, () {
+      _petTimers.remove(player);
+      _moods.remove(player);
+      notifyListeners();
+    });
+    _moods[player] = Mood.happy;
+    notifyListeners();
+  }
+
+  @override
+  void dispose() {
+    _clearTimer?.cancel();
+    for (final t in _petTimers.values) {
+      t.cancel();
+    }
+    super.dispose();
+  }
+}
+
+// Draws the mood bubbles for the AI players. Bubbles fade in when they
+// appear, and fade out when they're removed if `fadeOutMillis` is nonzero.
 class PlayerMoods extends StatelessWidget {
   final Layout layout;
-  final Map<int, Mood> moods;
-  // If set, mood bubbles fade out after the specified duration.
-  // Fading in and out takes 1 second each, in between the moods are shown
-  // at full opacity for this duration.
-  final int? durationMillis;
-  final int fadeInOutMillis;
+  final PlayerMoodController moods;
+  // Where each player is drawn, if not at their player index.
+  final int Function(int playerIndex)? displayIndexForPlayer;
+  final int fadeInMillis;
+  final int fadeOutMillis;
+  // Petting should show the bubble right away.
+  static const petFadeInMillis = 200;
 
   const PlayerMoods({
     super.key,
     required this.layout,
     required this.moods,
-    this.durationMillis,
-    this.fadeInOutMillis = 1000,
+    this.displayIndexForPlayer,
+    this.fadeInMillis = 1000,
+    this.fadeOutMillis = 0,
   });
+
+  Widget _bubbleForPlayer(int player) {
+    final mood = moods[player];
+    final displayIndex = displayIndexForPlayer?.call(player) ?? player;
+    return Positioned.fill(child: AnimatedSwitcher(
+      duration: Duration(milliseconds: moods.isPetted(player) ? petFadeInMillis : fadeInMillis),
+      reverseDuration: Duration(milliseconds: fadeOutMillis),
+      child: (mood == null)
+          ? const SizedBox.shrink()
+          : Stack(
+              // Keyed by display position too, so a bubble that moves (in
+              // bridge when the display rotates) is redrawn there.
+              key: ValueKey((mood, displayIndex)),
+              children: [MoodBubble(layout: layout, playerIndex: displayIndex, mood: mood)],
+            ),
+    ));
+  }
 
   @override
   Widget build(BuildContext context) {
-    if (moods.isEmpty) return const SizedBox.shrink();
-    final nonHuman = moods.entries.where((elem) => elem.key != 0);
-    final moodWidgets = Stack(children: [
-      ...nonHuman.map((elem) => MoodBubble(
-            layout: layout,
-            playerIndex: elem.key,
-            mood: elem.value,
-          ))
-    ]);
-
-    final Widget animatedMoods;
-    if (durationMillis == null) {
-      animatedMoods = TweenAnimationBuilder(
-        tween: Tween(begin: 0.0, end: 1.0),
-        duration: Duration(milliseconds: fadeInOutMillis),
-        child: moodWidgets,
-        builder: (context, double val, child) => Opacity(opacity: val, child: child),
-      );
-    }
-    else {
-      // Add 2 seconds for the fade in/out. The tween value is is milliseconds.
-      int fullDuration = 2 * fadeInOutMillis + durationMillis!;
-      animatedMoods = TweenAnimationBuilder(
-        tween: Tween(begin: 0.0, end: fullDuration.toDouble()),
-        duration: Duration(milliseconds: fullDuration),
-        child: moodWidgets,
-        builder: (context, double val, child) {
-          double opacity = 1.0;
-          if (val < fadeInOutMillis) {
-            opacity = val / fadeInOutMillis;
-          }
-          else if (val > fullDuration - fadeInOutMillis) {
-            opacity = (fullDuration - val) / fadeInOutMillis;
-          }
-          return Opacity(opacity: opacity.clamp(0, 1), child: child);
-        },
-      );
-    }
-    // Mood bubbles are decorative, and every game draws them above the
-    // dialogs in its stack. Image hit tests as opaque across its whole box
-    // (transparent pixels included), and Opacity keeps hit testing after
-    // fading to zero, so without this the bubbles swallow taps aimed at
-    // whatever is underneath them.
-    return IgnorePointer(child: animatedMoods);
+    // Mood bubbles are decorative and are drawn above the dialogs. Image hit
+    // tests as opaque across its whole box (transparent pixels included), so
+    // without this the bubbles swallow taps aimed at whatever is underneath
+    // them.
+    return IgnorePointer(child: ListenableBuilder(
+      listenable: moods,
+      builder: (context, _) => Stack(children: [
+        for (final p in const [1, 2, 3]) _bubbleForPlayer(p),
+      ]),
+    ));
   }
 }
 

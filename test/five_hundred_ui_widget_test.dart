@@ -33,10 +33,11 @@ Future<void> tapHandCard(WidgetTester tester, PlayingCard card) async {
 // gets the current match, since it's replaced when a new match starts.
 Future<FiveHundredMatch Function()> pumpFiveHundredMatch(
     WidgetTester tester, Random rng, FiveHundredAiFunctions aiFunctions,
-    {void Function(FiveHundredRound)? setUpRound, StatsStore? statsStore}) async {
+    {void Function(FiveHundredRound)? setUpRound, StatsStore? statsStore, PlayerMoodController? moods}) async {
   tester.view.physicalSize = const Size(1000, 750);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
+  final moodController = moods ?? PlayerMoodController();
 
   late FiveHundredMatch match;
   FiveHundredMatch createMatch() {
@@ -49,7 +50,8 @@ Future<FiveHundredMatch Function()> pumpFiveHundredMatch(
 
   await tester.pumpWidget(MaterialApp(home: Scaffold(body: Stack(children: [
     Container(color: const Color.fromRGBO(0, 128, 0, 1.0)),
-    ...[1, 2, 3].map((i) => Builder(builder: (context) => AiPlayerImage(layout: computeLayout(context), playerIndex: i, catImageIndex: i))),
+    ...[1, 2, 3].map((i) => Builder(builder: (context) => AiPlayerImage(
+        layout: computeLayout(context), playerIndex: i, catImageIndex: i, onTap: () => moodController.pet(i)))),
     FiveHundredMatchDisplay(
       initialMatchFn: createMatch,
       createMatchFn: createMatch,
@@ -57,6 +59,7 @@ Future<FiveHundredMatch Function()> pumpFiveHundredMatch(
       mainMenuFn: () {},
       dialogVisible: false,
       catImageIndices: const [0, 1, 2, 3],
+      moodController: moodController,
       tintTrumpCards: true,
       claimTricksEnabled: true,
       matchUpdateStream: StreamController.broadcast().stream,
@@ -65,6 +68,8 @@ Future<FiveHundredMatch Function()> pumpFiveHundredMatch(
       cardImageSet: defaultCardImageSet,
       aiFunctions: aiFunctions,
     ),
+    // As in main.dart, the mood bubbles are drawn above the game.
+    Builder(builder: (context) => PlayerMoods(layout: computeLayout(context), moods: moodController)),
   ]))));
   return () => match;
 }

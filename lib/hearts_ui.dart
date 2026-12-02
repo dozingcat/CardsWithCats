@@ -36,6 +36,7 @@ class HeartsMatchDisplay extends StatefulWidget {
   final void Function() mainMenuFn;
   final bool dialogVisible;
   final List<int> catImageIndices;
+  final PlayerMoodController moodController;
   final Stream matchUpdateStream;
   final SoundEffectPlayer soundPlayer;
   final bool tintPointCards;
@@ -53,6 +54,7 @@ class HeartsMatchDisplay extends StatefulWidget {
     required this.mainMenuFn,
     required this.dialogVisible,
     required this.catImageIndices,
+    required this.moodController,
     required this.matchUpdateStream,
     required this.soundPlayer,
     required this.tintPointCards,
@@ -75,7 +77,8 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
   var aiMode = AiMode.humanPlayer0;
   late HeartsMatch match;
   List<SuitedCard> selectedCardsToPass = [];
-  Map<int, Mood> playerMoods = {};
+  // Shared with the cat images, which can be petted.
+  PlayerMoodController get playerMoods => widget.moodController;
   bool showScoreOverlay = false;
   late StreamSubscription matchUpdateSubscription;
 
@@ -551,7 +554,6 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
             onMainMenu: _showMainMenuAfterMatch,
             catImageIndices: widget.catImageIndices,
           ),
-        PlayerMoods(layout: layout, moods: playerMoods),
         if (shouldShowScoreOverlay())
           PlayerMessagesOverlay(layout: layout, messages: _currentRoundScoreMessages()),
         if (shouldShowScoreOverlayToggle()) scoreToggleIconButton(
