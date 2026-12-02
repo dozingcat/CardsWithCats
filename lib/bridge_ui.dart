@@ -72,6 +72,7 @@ class BridgeMatchDisplay extends StatefulWidget {
   final void Function() mainMenuFn;
   final bool dialogVisible;
   final List<int> catImageIndices;
+  final PlayerMoodController moodController;
   final bool tintTrumpCards;
   final bool rotateDummyToTop;
   final bool claimTricksEnabled;
@@ -88,6 +89,7 @@ class BridgeMatchDisplay extends StatefulWidget {
     required this.mainMenuFn,
     required this.dialogVisible,
     required this.catImageIndices,
+    required this.moodController,
     required this.tintTrumpCards,
     required this.rotateDummyToTop,
     required this.claimTricksEnabled,
@@ -112,7 +114,8 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
   bool showRoundDetails = false;
   var aiMode = AiMode.humanPlayer0;
   int currentBidder = 0;
-  Map<int, Mood> playerMoods = {};
+  // Shared with the cat images, which can be petted.
+  PlayerMoodController get playerMoods => widget.moodController;
   bool showScoreOverlay = false;
   late BridgeMatch match;
   late StreamSubscription matchUpdateSubscription;
@@ -342,6 +345,15 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
     playerMoods.clear();
   }
 
+  void _petCat(int player) {
+    playerMoods.pet(player);
+    widget.soundPlayer.playHappySound();
+  }
+
+  // Moods from the game are shown for 5 seconds after fading in, then fade out.
+  static const moodDisplayMillis = 5000;
+  static const moodFadeOutMillis = 1000;
+
   void _updateMoodsAfterTrick() {
     playerMoods.clear();
     if (match.isMatchOver()) {
@@ -380,6 +392,10 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
     // Intentionally not setting moods during play when a contract is made or
     // defeated, since that could be expected (e.g. when preempting to prevent
     // the opponents' game, going down is expected and may give positive IMPs).
+    if (!playerMoods.isEmpty) {
+      // Includes the default 1 second fade in.
+      playerMoods.clearAfter(const Duration(milliseconds: 1000 + moodDisplayMillis));
+    }
   }
 
   // Since there's always an AI winner and loser, playing happy/sad sounds for
@@ -912,7 +928,8 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
         ...[1, 2, 3].map((i) => AiPlayerImage(
             layout: layout,
             playerIndex: _displayIndexForPlayer(i),
-            catImageIndex: widget.catImageIndices[i])),
+            catImageIndex: widget.catImageIndices[i],
+            onTap: () => _petCat(i))),
         if (!showAllHands && !_shouldShowEndOfRoundDialog()) _playerCards(layout),
         if (showAllHands && !_shouldShowEndOfRoundDialog()) allHandsForDebugging(layout),
         if (_shouldShowEndOfRoundDialog()) allHandsForPostRound(layout),
@@ -950,7 +967,12 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
             duplicateRound: duplicateRound,
             onClose: () => setState(() => showRoundDetails = false),
           ),
-        PlayerMoods(layout: layout, moods: playerMoods, durationMillis: 5000),
+        PlayerMoods(
+          layout: layout,
+          moods: playerMoods,
+          displayIndexForPlayer: _displayIndexForPlayer,
+          fadeOutMillis: moodFadeOutMillis,
+        ),
         if (_shouldShowScoreOverlay()) _scoreOverlay(),
         if (_shouldShowScoreOverlayToggle()) _scoreOverlayButton(layout),
       ],

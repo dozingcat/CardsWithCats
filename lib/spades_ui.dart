@@ -36,6 +36,7 @@ class SpadesMatchDisplay extends StatefulWidget {
   final void Function() mainMenuFn;
   final bool dialogVisible;
   final List<int> catImageIndices;
+  final PlayerMoodController moodController;
   final bool tintTrumpCards;
   final bool claimTricksEnabled;
   final Stream matchUpdateStream;
@@ -51,6 +52,7 @@ class SpadesMatchDisplay extends StatefulWidget {
     required this.mainMenuFn,
     required this.dialogVisible,
     required this.catImageIndices,
+    required this.moodController,
     required this.tintTrumpCards,
     required this.claimTricksEnabled,
     required this.matchUpdateStream,
@@ -70,7 +72,8 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
   bool isClaimingRemainingTricks = false;
   var aiMode = AiMode.humanPlayer0;
   int currentBidder = 0;
-  Map<int, Mood> playerMoods = {};
+  // Shared with the cat images, which can be petted.
+  PlayerMoodController get playerMoods => widget.moodController;
   bool showScoreOverlay = false;
   late SpadesMatch match;
   late StreamSubscription matchUpdateSubscription;
@@ -485,7 +488,8 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     final bubbles = <Widget>[];
     for (int i = 0; i < round.rules.numPlayers; i++) {
       final bid = round.players[i].bid;
-      if (bid != null) {
+      // A mood (from being petted) temporarily replaces the bid.
+      if (bid != null && !playerMoods.containsKey(i)) {
         bubbles.add(SpeechBubble(layout: layout, playerIndex: i, message: bid.toString()));
       }
     }
@@ -534,8 +538,10 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
             onMainMenu: _showMainMenuAfterMatch,
             catImageIndices: widget.catImageIndices,
           ),
-        ...bidSpeechBubbles(layout),
-        PlayerMoods(layout: layout, moods: playerMoods),
+        ListenableBuilder(
+          listenable: playerMoods,
+          builder: (context, _) => Stack(children: bidSpeechBubbles(layout)),
+        ),
         if (shouldShowScoreOverlay())
           PlayerMessagesOverlay(layout: layout, messages: _currentRoundScoreMessages()),
         if (shouldShowScoreOverlayToggle()) scoreOverlayButton(),

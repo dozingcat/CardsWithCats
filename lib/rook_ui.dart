@@ -50,6 +50,7 @@ class RookMatchDisplay extends StatefulWidget {
   final void Function() mainMenuFn;
   final bool dialogVisible;
   final List<int> catImageIndices;
+  final PlayerMoodController moodController;
   final bool tintTrumpCards;
   final bool tintPointCards;
   final bool claimTricksEnabled;
@@ -70,6 +71,7 @@ class RookMatchDisplay extends StatefulWidget {
     required this.mainMenuFn,
     required this.dialogVisible,
     required this.catImageIndices,
+    required this.moodController,
     required this.tintTrumpCards,
     required this.tintPointCards,
     required this.claimTricksEnabled,
@@ -127,7 +129,8 @@ class RookMatchState extends State<RookMatchDisplay> {
   bool showContractDialog = false;
   Set<PlayingCard> selectedDiscards = {};
   Suit? selectedTrump;
-  Map<int, Mood> playerMoods = {};
+  // Shared with the cat images, which can be petted.
+  PlayerMoodController get playerMoods => widget.moodController;
   bool showScoreOverlay = false;
   bool isClaimingRemainingTricks = false;
   // Showing the dialog for ending the round because all points are taken.
@@ -732,7 +735,6 @@ class RookMatchState extends State<RookMatchDisplay> {
           ClaimRemainingTricksDialog(onOk: _handleClaimTricksDialogOk),
         if (_shouldShowPointsTakenDialog())
           ClaimRemainingTricksDialog(onOk: _handlePointsTakenDialogOk, message: "All points have been taken"),
-        PlayerMoods(layout: layout, moods: playerMoods),
         if (_shouldShowScoreOverlay()) _scoreOverlay(),
         if (_shouldShowScoreOverlayToggle()) scoreToggleIconButton(
           layout: layout,

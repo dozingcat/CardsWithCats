@@ -32,10 +32,11 @@ Future<void> tapHandCard(WidgetTester tester, PlayingCard card) async {
 // Shows a RookMatchDisplay where the human player bids first. Returns a
 // function that gets the current match, which is replaced when a new match
 // starts.
-Future<RookMatch Function()> pumpRookMatch(WidgetTester tester, Random rng, RookAiFunctions aiFunctions, {StatsStore? statsStore, bool tintPointCards = false}) async {
+Future<RookMatch Function()> pumpRookMatch(WidgetTester tester, Random rng, RookAiFunctions aiFunctions, {StatsStore? statsStore, bool tintPointCards = false, PlayerMoodController? moods}) async {
   tester.view.physicalSize = const Size(1000, 750);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
+  final moodController = moods ?? PlayerMoodController();
 
   late RookMatch match;
   RookMatch createMatch() {
@@ -48,7 +49,8 @@ Future<RookMatch Function()> pumpRookMatch(WidgetTester tester, Random rng, Rook
 
   await tester.pumpWidget(MaterialApp(home: Scaffold(body: Stack(children: [
     Container(color: const Color.fromRGBO(0, 128, 0, 1.0)),
-    ...[1, 2, 3].map((i) => Builder(builder: (context) => AiPlayerImage(layout: computeLayout(context), playerIndex: i, catImageIndex: i))),
+    ...[1, 2, 3].map((i) => Builder(builder: (context) => AiPlayerImage(
+        layout: computeLayout(context), playerIndex: i, catImageIndex: i, onTap: () => moodController.pet(i)))),
     RookMatchDisplay(
       initialMatchFn: createMatch,
       createMatchFn: createMatch,
@@ -56,6 +58,7 @@ Future<RookMatch Function()> pumpRookMatch(WidgetTester tester, Random rng, Rook
       mainMenuFn: () {},
       dialogVisible: false,
       catImageIndices: const [0, 1, 2, 3],
+      moodController: moodController,
       tintTrumpCards: true,
       claimTricksEnabled: true,
       endRoundWhenAllPointsTaken: true,
@@ -66,11 +69,69 @@ Future<RookMatch Function()> pumpRookMatch(WidgetTester tester, Random rng, Rook
       cardImageSet: defaultCardImageSet,
       aiFunctions: aiFunctions,
     ),
+    // As in main.dart, the mood bubbles are drawn above the game.
+    Builder(builder: (context) => PlayerMoods(layout: computeLayout(context), moods: moodController)),
   ]))));
   return () => match;
 }
 
 void main() {
+  testWidgets("Petting the cats", (tester) async {
+    final rng = Random(42);
+    final moods = PlayerMoodController();
+    final getMatch = await pumpRookMatch(tester, rng, RookAiFunctions(
+      chooseBid: (args) => null,
+      chooseDiscardsAndTrump: (round) => chooseDiscardsAndTrump(round, rng),
+      chooseCard: (round) => chooseCardRandom(round, rng),
+      runInIsolate: false,
+    ), moods: moods);
+    await tester.pump();
+    Finder mood(int player, Mood m) =>
+        find.byWidgetPredicate((w) => w is MoodBubble && w.playerIndex == player && w.mood == m);
+    Future<void> pet(int player) async {
+      await tester.tap(find.byWidgetPredicate((w) => w is AiPlayerImage && w.playerIndex == player));
+      await tester.pump(const Duration(milliseconds: 300));
+    }
+
+    // The bid dialog is showing, but the cats are still reachable.
+    expect(find.text("Pass"), findsWidgets);
+    moods[3] = Mood.mad;
+    await tester.pump();
+    for (final p in [1, 2, 3]) {
+      await pet(p);
+      expect(mood(p, Mood.happy), findsOneWidget, reason: "player $p");
+    }
+    expect(mood(3, Mood.mad), findsNothing);
+    await pumpFor(tester, 3000);
+    expect(find.byType(MoodBubble), findsNothing);
+
+    // Pet moods aren't cleared when cards are played.
+    final round = getMatch().currentRound;
+    await tester.tap(find.text("Bid 70"));
+    await pumpFor(tester, 3500);
+    final choice = chooseDiscardsAndTrump(round, rng);
+    for (final c in choice.discards) {
+      await tapHandCard(tester, c);
+    }
+    await tester.tap(find.text(choice.trump.symbolChar));
+    await tester.pump();
+    await tester.tap(find.text("Start round"));
+    await tester.pump();
+    await pet(2);
+    await tapHandCard(tester, round.legalPlaysForCurrentPlayer().first);
+    await pumpFor(tester, 1500);
+    expect(round.currentTrick.cards.length + round.previousTricks.length * 4, greaterThan(1));
+    expect(mood(2, Mood.happy), findsOneWidget);
+    await pumpFor(tester, 1500);
+    expect(mood(2, Mood.happy), findsNothing);
+
+    // Taps next to the cat don't count.
+    final rect = tester.getRect(find.byWidgetPredicate((w) => w is AiPlayerImage && w.playerIndex == 1));
+    await tester.tapAt(Offset(rect.center.dx, rect.top + 5));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.byType(MoodBubble), findsNothing);
+  });
+
   testWidgets("Pass out, bid, discard, play a round", (tester) async {
     final rng = Random(42);
     // AI players always pass and play randomly, to keep the test predictable.
