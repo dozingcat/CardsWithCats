@@ -1,0 +1,2 @@
+- Added options for automatically claiming remaining tricks if the leading player is guaranteed to win them, and to end Hearts and Rook rounds when all point cards have been taken.
+- You can pet the cats.
