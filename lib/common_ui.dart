@@ -9,6 +9,7 @@ import 'card_images.dart';
 import 'cards/card.dart';
 import 'cards/trick.dart';
 import 'common.dart';
+import 'effects/effects.dart';
 
 enum AnimationMode {
   none,
@@ -229,7 +230,7 @@ class PositionedCard extends StatelessWidget {
 
 String catImageForIndex(int index) => "assets/cats/cat${index + 1}.png";
 
-class AiPlayerImage extends StatelessWidget {
+class AiPlayerImage extends StatefulWidget {
   final Layout layout;
   final int playerIndex;
   final int? catImageIndex;
@@ -244,37 +245,102 @@ class AiPlayerImage extends StatelessWidget {
     this.onTap,
   });
 
-  @override
-  Widget build(BuildContext context) {
-    final imageIndex = (catImageIndex != null) ? catImageIndex! : playerIndex;
-    final imagePath = catImageForIndex(imageIndex);
-    const imageAspectRatio = 156 / 112;
+  static const imageAspectRatio = 156 / 112;
+
+  // The area along the edge of the display for the player.
+  static Rect playerRect(Layout layout, int playerIndex) {
     final displaySize = layout.displaySize;
     final playerSize = layout.playerHeight;
+    switch (playerIndex) {
+      case 0:
+        return Rect.fromLTWH(0, displaySize.height - playerSize, displaySize.width, playerSize);
+      case 1:
+        return Rect.fromLTWH(1, 0, playerSize, displaySize.height);
+      case 2:
+        return Rect.fromLTWH(0, 1, displaySize.width, playerSize);
+      case 3:
+        return Rect.fromLTWH(
+            displaySize.width - playerSize - 1, 0, playerSize, displaySize.height);
+      default:
+        return const Rect.fromLTWH(0, 0, 0, 0);
+    }
+  }
 
-    final rect = (() {
-      switch (playerIndex) {
-        case 0:
-          return Rect.fromLTWH(0, displaySize.height - playerSize, displaySize.width, playerSize);
-        case 1:
-          return Rect.fromLTWH(1, 0, playerSize, displaySize.height);
-        case 2:
-          return Rect.fromLTWH(0, 1, displaySize.width, playerSize);
-        case 3:
-          return Rect.fromLTWH(
-              displaySize.width - playerSize - 1, 0, playerSize, displaySize.height);
-        default:
-          return const Rect.fromLTWH(0, 0, 0, 0);
-      }
-    })();
+  // The area where the cat image is drawn, so that taps elsewhere in the
+  // player's rect aren't treated as petting.
+  static Rect visibleImageRect(Layout layout, int playerIndex) {
+    final isSide = (playerIndex == 1 || playerIndex == 3);
+    final playerSize = layout.playerHeight;
+    final size = isSide
+        ? Size(playerSize, playerSize * imageAspectRatio)
+        : Size(playerSize * imageAspectRatio, playerSize);
+    return Rect.fromCenter(center: playerRect(layout, playerIndex).center, width: size.width, height: size.height);
+  }
+
+  @override
+  State<AiPlayerImage> createState() => _AiPlayerImageState();
+}
+
+class _AiPlayerImageState extends State<AiPlayerImage> with SingleTickerProviderStateMixin {
+  // Squishes and bounces the cat when it's petted.
+  late final AnimationController petAnimation =
+      AnimationController(vsync: this, duration: const Duration(milliseconds: 650));
+
+  @override
+  void dispose() {
+    petAnimation.dispose();
+    super.dispose();
+  }
+
+  void _handleTap() {
+    final effects = Effects.of(context);
+    if (effects != null) {
+      petAnimation.forward(from: 0);
+      effects.petHearts(widget.playerIndex);
+    }
+    widget.onTap?.call();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final playerIndex = widget.playerIndex;
+    final imageIndex = widget.catImageIndex ?? playerIndex;
+    final imagePath = catImageForIndex(imageIndex);
+    const imageAspectRatio = AiPlayerImage.imageAspectRatio;
+    final rect = AiPlayerImage.playerRect(widget.layout, playerIndex);
     final angle = (playerIndex - 2) * pi / 2;
     final isSide = (playerIndex == 1 || playerIndex == 3);
     final scale = isSide ? imageAspectRatio : 1.0;
-    // The area where the image is drawn, so that taps elsewhere in `rect`
-    // aren't treated as petting.
-    final visibleImageSize = isSide
-        ? Size(playerSize, playerSize * imageAspectRatio)
-        : Size(playerSize * imageAspectRatio, playerSize);
+    final visibleImageSize = AiPlayerImage.visibleImageRect(widget.layout, playerIndex).size;
+
+    // The squish is applied in a box sized to the image, so that it's
+    // anchored at the image's edge. Side cats are laid out in a box as tall
+    // as the display (they're only rotated when drawn), and scaling from the
+    // bottom of that box would move the whole image.
+    final image = Transform.rotate(
+      angle: angle,
+      child: Center(child: AspectRatio(
+        aspectRatio: imageAspectRatio,
+        child: AnimatedBuilder(
+          animation: petAnimation,
+          child: Image.asset(imagePath, fit: BoxFit.contain),
+          builder: (context, child) {
+            if (!petAnimation.isAnimating) {
+              return child!;
+            }
+            // A damped squash and stretch, anchored at the cat's paws (the
+            // bottom of the image before rotation, facing the table).
+            final t = petAnimation.value;
+            final wave = sin(t * 3 * pi) * (1 - t);
+            return Transform(
+              alignment: Alignment.bottomCenter,
+              transform: Matrix4.diagonal3Values(1 + 0.12 * wave, 1 - 0.15 * wave, 1),
+              child: child,
+            );
+          },
+        ),
+      )),
+    );
 
     return Positioned.fromRect(
       rect: rect,
@@ -285,17 +351,12 @@ class AiPlayerImage extends StatelessWidget {
           height: rect.height,
           // The image won't naturally take up the full width if rotated 90 degrees,
           // so in that case scale by the aspect ratio.
-          child: Transform.scale(
-              scale: scale,
-              child: Transform.rotate(
-                angle: angle,
-                child: Image.asset(imagePath, fit: BoxFit.contain),
-              )),
+          child: Transform.scale(scale: scale, child: image),
         ),
-        if (onTap != null)
+        if (widget.onTap != null)
           Center(child: GestureDetector(
             behavior: HitTestBehavior.opaque,
-            onTap: onTap,
+            onTap: _handleTap,
             child: SizedBox.fromSize(size: visibleImageSize),
           )),
       ]),
@@ -393,6 +454,9 @@ class MoodBubble extends StatelessWidget {
   final int playerIndex;
   final Mood mood;
   final double widthFraction;
+  // If false, the bubble fills its parent instead of positioning itself, so
+  // that it can be animated. Use `rectFor` to position it.
+  final bool positioned;
   static const bubbleImageAspectRatio = 619.0 / 640;
   static const moodImageHeightFraction = 0.42;
   static const bubbleImagePath = "assets/misc/thought_bubble.png";
@@ -404,7 +468,23 @@ class MoodBubble extends StatelessWidget {
     required this.playerIndex,
     required this.mood,
     this.widthFraction = 0.2,
+    this.positioned = true,
   }) : super(key: key);
+
+  static Rect rectFor(Layout layout, int playerIndex, {double widthFraction = 0.2}) {
+    final dh = layout.displaySize.height;
+    final dw = layout.displaySize.width;
+    final playerHeight = layout.playerHeight;
+    final imageWidth = min(playerHeight * 1.5, widthFraction * dw);
+    final imageHeight = imageWidth / bubbleImageAspectRatio;
+    final (left, top) = switch (playerIndex) {
+      1 => (playerHeight / 2, dh / 2 - playerHeight * 1.6 / 2 - imageHeight),
+      2 => (dw / 2, playerHeight * 1.1),
+      3 => (dw - playerHeight / 2 - imageWidth, dh / 2 - playerHeight * 1.6 / 2 - imageHeight),
+      _ => (dw / 2 - playerHeight / 2, dh - playerHeight - imageHeight),
+    };
+    return Rect.fromLTWH(left, top, imageWidth, imageHeight);
+  }
 
   String _moodImagePath() {
     switch (mood) {
@@ -419,73 +499,45 @@ class MoodBubble extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var transform = Matrix4.identity();
-    final dh = layout.displaySize.height;
-    final dw = layout.displaySize.width;
-    final playerHeight = layout.playerHeight;
-    final imageWidth = min(playerHeight * 1.5, widthFraction * dw);
-    final imageHeight = imageWidth / bubbleImageAspectRatio;
-    var top = 0.0;
-    var left = 0.0;
-    var moodXFrac = 0.0;
-    var moodYFrac = 0.0;
+    final rect = rectFor(layout, playerIndex, widthFraction: widthFraction);
+    final imageWidth = rect.width;
+    final imageHeight = rect.height;
     final moodSize = imageHeight * moodImageHeightFraction;
-    switch (playerIndex) {
-      case 1:
-        left = playerHeight / 2;
-        top = dh / 2 - playerHeight * 1.6 / 2 - imageHeight;
-        moodXFrac = 0.30;
-        moodYFrac = 0.15;
-        break;
-      case 2:
-        transform = Matrix4.rotationX(pi);
-        left = dw / 2;
-        top = playerHeight * 1.1;
-        moodXFrac = 0.33;
-        moodYFrac = 0.48;
-        break;
-      case 3:
-        transform = Matrix4.rotationY(pi);
-        left = dw - playerHeight / 2 - imageWidth;
-        top = dh / 2 - playerHeight * 1.6 / 2 - imageHeight;
-        moodXFrac = 0.30;
-        moodYFrac = 0.15;
-        break;
-      case 0:
-        left = dw / 2 - playerHeight / 2;
-        top = dh - playerHeight - imageHeight;
-        moodXFrac = 0.33;
-        moodYFrac = 0.12;
-        break;
+    var transform = Matrix4.identity();
+    final (moodXFrac, moodYFrac) = switch (playerIndex) {
+      1 || 3 => (0.30, 0.15),
+      2 => (0.33, 0.48),
+      _ => (0.33, 0.12),
+    };
+    if (playerIndex == 2) {
+      transform = Matrix4.rotationX(pi);
+    } else if (playerIndex == 3) {
+      transform = Matrix4.rotationY(pi);
     }
 
-    return Positioned(
-        top: top,
-        left: left,
-        width: imageWidth,
-        height: imageHeight,
-        child: Opacity(
-            opacity: 0.8,
-            child: Stack(
-              children: [
-                SizedBox(
-                  width: imageWidth,
-                  height: imageHeight,
-                  child: Transform(
-                    alignment: Alignment.center,
-                    transform: transform,
-                    child: Image.asset(bubbleImagePath, fit: BoxFit.contain),
-                  ),
-                ),
-                Positioned(
-                  top: moodYFrac * imageHeight,
-                  left: moodXFrac * imageWidth,
-                  width: moodSize,
-                  height: moodSize,
-                  child: Image.asset(_moodImagePath(), fit: BoxFit.contain),
-                ),
-              ],
-            )));
+    final bubble = Opacity(
+        opacity: 0.8,
+        child: Stack(
+          children: [
+            SizedBox(
+              width: imageWidth,
+              height: imageHeight,
+              child: Transform(
+                alignment: Alignment.center,
+                transform: transform,
+                child: Image.asset(bubbleImagePath, fit: BoxFit.contain),
+              ),
+            ),
+            Positioned(
+              top: moodYFrac * imageHeight,
+              left: moodXFrac * imageWidth,
+              width: moodSize,
+              height: moodSize,
+              child: Image.asset(_moodImagePath(), fit: BoxFit.contain),
+            ),
+          ],
+        ));
+    return positioned ? Positioned.fromRect(rect: rect, child: bubble) : bubble;
   }
 }
 
@@ -586,7 +638,7 @@ class PlayerMoods extends StatelessWidget {
     this.fadeOutMillis = 0,
   });
 
-  Widget _bubbleForPlayer(int player) {
+  Widget _bubbleForPlayer(int player, bool fancy) {
     final mood = moods[player];
     final displayIndex = displayIndexForPlayer?.call(player) ?? player;
     return Positioned.fill(child: AnimatedSwitcher(
@@ -598,7 +650,19 @@ class PlayerMoods extends StatelessWidget {
               // Keyed by display position too, so a bubble that moves (in
               // bridge when the display rotates) is redrawn there.
               key: ValueKey((mood, displayIndex)),
-              children: [MoodBubble(layout: layout, playerIndex: displayIndex, mood: mood)],
+              children: [
+                if (fancy)
+                  Positioned.fromRect(
+                    rect: MoodBubble.rectFor(layout, displayIndex),
+                    child: AnimatedMoodBubble(
+                      mood: mood,
+                      playerIndex: displayIndex,
+                      child: MoodBubble(layout: layout, playerIndex: displayIndex, mood: mood, positioned: false),
+                    ),
+                  )
+                else
+                  MoodBubble(layout: layout, playerIndex: displayIndex, mood: mood),
+              ],
             ),
     ));
   }
@@ -609,12 +673,138 @@ class PlayerMoods extends StatelessWidget {
     // tests as opaque across its whole box (transparent pixels included), so
     // without this the bubbles swallow taps aimed at whatever is underneath
     // them.
+    final fancy = Effects.enabledOf(context);
     return IgnorePointer(child: ListenableBuilder(
       listenable: moods,
       builder: (context, _) => Stack(children: [
-        for (final p in const [1, 2, 3]) _bubbleForPlayer(p),
+        for (final p in const [1, 2, 3]) _bubbleForPlayer(p, fancy),
       ]),
     ));
+  }
+}
+
+// A mood bubble that pops out from the cat and bobs gently, with particles
+// for the mood: sparkles when happy, hearts when very happy, and steam when
+// mad (along with some shaking).
+class AnimatedMoodBubble extends StatefulWidget {
+  final Mood mood;
+  final int playerIndex;
+  final Widget child;
+
+  const AnimatedMoodBubble({super.key, required this.mood, required this.playerIndex, required this.child});
+
+  @override
+  State<AnimatedMoodBubble> createState() => _AnimatedMoodBubbleState();
+}
+
+class _AnimatedMoodBubbleState extends State<AnimatedMoodBubble> with SingleTickerProviderStateMixin {
+  late final AnimationController controller =
+      AnimationController(vsync: this, duration: const Duration(seconds: 1000))..forward();
+  double emitAccumulator = 0;
+  Size size = Size.zero;
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  // Where the bubble pops out from: the corner nearest the cat.
+  Alignment get _origin => switch (widget.playerIndex) {
+        1 => Alignment.bottomLeft,
+        2 => Alignment.topLeft,
+        3 => Alignment.bottomRight,
+        _ => Alignment.bottomLeft,
+      };
+
+  Iterable<Particle> _emit(double dt, Random rng) {
+    final (rate, recipe) = switch (widget.mood) {
+      Mood.happy => (2.5, _sparkle),
+      Mood.veryHappy => (5.0, _heart),
+      Mood.mad => (7.0, _steam),
+    };
+    emitAccumulator += dt * rate;
+    final particles = <Particle>[];
+    while (emitAccumulator >= 1) {
+      emitAccumulator -= 1;
+      particles.add(recipe(rng));
+    }
+    return particles;
+  }
+
+  double _between(Random rng, double lo, double hi) => lo + rng.nextDouble() * (hi - lo);
+
+  Offset _randomEdgePoint(Random rng) =>
+      Offset(_between(rng, 0.1, 0.9) * size.width, _between(rng, 0.05, 0.6) * size.height);
+
+  Particle _sparkle(Random rng) => Particle(
+        position: _randomEdgePoint(rng),
+        velocity: Offset(0, -size.height * 0.15),
+        size: size.width * _between(rng, 0.08, 0.14),
+        color: rng.nextBool() ? const Color(0xFFFFD54F) : Colors.white,
+        shape: ParticleShape.star,
+        twinkle: true,
+        phase: rng.nextDouble() * pi,
+        lifetime: _between(rng, 0.6, 1.0),
+      );
+
+  Particle _heart(Random rng) {
+    final s = size.width;
+    return Particle(
+      position: Offset(_between(rng, 0.15, 0.85) * s, size.height * _between(rng, 0.1, 0.4)),
+      velocity: Offset(_between(rng, -0.15, 0.15) * s, -_between(rng, 0.45, 0.8) * s),
+      size: s * _between(rng, 0.1, 0.17),
+      color: [const Color(0xFFE91E63), const Color(0xFFFF4081), const Color(0xFFFFD54F)][rng.nextInt(3)],
+      shape: rng.nextInt(4) == 0 ? ParticleShape.star : ParticleShape.heart,
+      sway: s * 0.06,
+      swayFrequency: 1.2,
+      phase: rng.nextDouble() * 2 * pi,
+      lifetime: _between(rng, 0.8, 1.2),
+      fadeStart: 0.4,
+    );
+  }
+
+  Particle _steam(Random rng) {
+    final s = size.width;
+    // Puffs rise from the top of the bubble (the bottom for the top player,
+    // whose bubble is upside down).
+    final fromTop = widget.playerIndex != 2;
+    return Particle(
+      position: Offset(_between(rng, 0.25, 0.75) * s, fromTop ? size.height * 0.08 : size.height * 0.92),
+      velocity: Offset(_between(rng, -0.2, 0.2) * s, (fromTop ? -1 : 1) * _between(rng, 0.3, 0.55) * s),
+      size: s * _between(rng, 0.12, 0.2),
+      growth: 1.6,
+      color: rng.nextInt(3) == 0 ? const Color(0x99D32F2F) : const Color(0x88616161),
+      shape: ParticleShape.smoke,
+      lifetime: _between(rng, 0.6, 0.9),
+      fadeStart: 0.2,
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(builder: (context, constraints) {
+      size = constraints.biggest;
+      return Stack(clipBehavior: Clip.none, children: [
+        Positioned.fill(child: ParticleField(emitter: _emit)),
+        AnimatedBuilder(
+          animation: controller,
+          child: widget.child,
+          builder: (context, child) {
+            final seconds = controller.value * 1000;
+            final pop = Curves.elasticOut.transform((seconds / 0.7).clamp(0.0, 1.0));
+            final bob = sin(seconds * 2 * pi * 0.6) * size.height * 0.03;
+            final shake = (widget.mood == Mood.mad)
+                ? sin(seconds * 2 * pi * 9) * size.width * 0.025 * (sin(seconds * 2 * pi * 0.5) > 0.3 ? 1 : 0)
+                : 0.0;
+            return Transform.translate(
+              offset: Offset(shake, bob),
+              child: Transform.scale(scale: max(0.0, pop), alignment: _origin, child: child),
+            );
+          },
+        ),
+      ]);
+    });
   }
 }
 

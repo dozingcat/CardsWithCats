@@ -12,6 +12,8 @@ import 'cards/round.dart';
 import 'cards/trick.dart';
 import 'card_images.dart';
 import 'common_ui.dart';
+import 'effects/deal_animation.dart';
+import 'effects/effects.dart';
 import 'cards/card.dart';
 import 'cards/rollout.dart';
 import 'bridge/bridge.dart';
@@ -540,7 +542,41 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
     return handOrderingDescendingInSuitOrder(suitOrder);
   }
 
+  // Sparks when a trump is played on a trick led with another suit.
+  void _showEffectsForLastTrickCard() {
+    final effects = Effects.of(context);
+    final last = lastTrickCard(round.currentTrick, round.previousTricks, 4);
+    if (effects != null && last != null && isTrumpingIn(last.card, last.lead, trumpSuitPredicate(round.trumpSuit()))) {
+      effects.cardBurst(_displayIndexForPlayer(last.player), CardEffect.trumped);
+    }
+  }
+
+  // Fireworks when your side makes a slam, and confetti for winning the
+  // match, shown as the end of round dialog appears.
+  void _celebrateIfRoundOver() {
+    final effects = Effects.of(context);
+    final contract = round.contract;
+    if (effects == null || !round.isOver() || contract == null) {
+      return;
+    }
+    var delay = const Duration(milliseconds: 1100);
+    final madeContract = round.numTricksWonByDeclarer() >= contract.bid.numTricksRequired;
+    if (contract.declarer % 2 == 0 && madeContract && (contract.bid.isSlam || contract.bid.isGrandSlam)) {
+      effects.celebrate(
+        title: contract.bid.isGrandSlam ? "Grand slam!" : "Small slam!",
+        style: Celebration.fireworks,
+        color: const Color(0xFFBA68C8),
+        delay: delay,
+      );
+      delay += const Duration(milliseconds: 3000);
+    }
+    if (match.isMatchOver() && match.winningTeam() == 0) {
+      effects.celebrate(style: Celebration.confetti, delay: delay);
+    }
+  }
+
   void _trickCardAnimationFinished() {
+    _showEffectsForLastTrickCard();
     if (!round.isOver() && round.currentTrick.cards.isNotEmpty) {
       setState(() {
         animationMode = AnimationMode.none;
@@ -552,6 +588,7 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
         _updateMoodsAfterTrick();
         _playSoundsForMoods();
       });
+      _celebrateIfRoundOver();
     }
   }
 
@@ -580,6 +617,7 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
     widget.saveMatchFn(match);
     _updateMoodsAfterTrick();
     _playSoundsForMoods();
+    _celebrateIfRoundOver();
     // Safety net only: the replay normally started at the round's
     // beginning and must not be restarted if it's running or done.
     if (!duplicateRound.isOver() && _runningDuplicate == null) {
@@ -930,6 +968,17 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
             playerIndex: _displayIndexForPlayer(i),
             catImageIndex: widget.catImageIndices[i],
             onTap: () => _petCat(i))),
+        // The avatars stay visible while the cards are dealt.
+        DealingTransition(
+          layout: layout,
+          roundId: round,
+          isNewRound: round.status == BridgeRoundStatus.bidding,
+          numPlayers: 4,
+          cardsPerPlayer: round.players[0].hand.length,
+          firstPlayer: (round.dealer + 1) % 4,
+          humanCards: round.players[0].hand,
+          handOrdering: _handDisplayOrder(),
+          child: Stack(children: [
         if (!showAllHands && !_shouldShowEndOfRoundDialog()) _playerCards(layout),
         if (showAllHands && !_shouldShowEndOfRoundDialog()) allHandsForDebugging(layout),
         if (_shouldShowEndOfRoundDialog()) allHandsForPostRound(layout),
@@ -975,6 +1024,7 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
         ),
         if (_shouldShowScoreOverlay()) _scoreOverlay(),
         if (_shouldShowScoreOverlayToggle()) _scoreOverlayButton(layout),
+        ])),
       ],
     );
   }

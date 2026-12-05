@@ -11,6 +11,8 @@ import 'package:flutter/material.dart';
 
 import 'card_images.dart';
 import 'common_ui.dart';
+import 'effects/deal_animation.dart';
+import 'effects/effects.dart';
 import 'cards/card.dart';
 import 'cards/rollout.dart';
 import 'spades/spades.dart';
@@ -290,7 +292,42 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     }
   }
 
+  // Sparks when a trump is played on a trick led with another suit.
+  void _showEffectsForLastTrickCard() {
+    final effects = Effects.of(context);
+    final last = lastTrickCard(round.currentTrick, round.previousTricks, round.rules.numPlayers);
+    if (effects != null && last != null && isTrumpingIn(last.card, last.lead, trumpSuitPredicate(Suit.spades))) {
+      effects.cardBurst(last.player, CardEffect.trumped);
+    }
+  }
+
+  // Celebrations for making nil and winning the match, shown as the end of
+  // round dialog appears.
+  void _celebrateIfRoundOver() {
+    final effects = Effects.of(context);
+    if (effects == null || !round.isOver()) {
+      return;
+    }
+    var delay = const Duration(milliseconds: 1100);
+    for (final p in const [0, 2]) {
+      if (round.players[p].bid == 0 && !round.previousTricks.any((t) => t.winner == p)) {
+        effects.celebrate(
+          title: "Nil made!",
+          catImageIndex: p == 0 ? null : widget.catImageIndices[p],
+          style: Celebration.fireworks,
+          color: const Color(0xFF4FC3F7),
+          delay: delay,
+        );
+        delay += const Duration(milliseconds: 3000);
+      }
+    }
+    if (match.isMatchOver() && match.winningTeam() == 0) {
+      effects.celebrate(style: Celebration.confetti, delay: delay);
+    }
+  }
+
   void _trickCardAnimationFinished() {
+    _showEffectsForLastTrickCard();
     if (!round.isOver() && round.currentTrick.cards.isNotEmpty) {
       setState(() {
         animationMode = AnimationMode.none;
@@ -302,6 +339,7 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
         _updateMoodsAfterTrick();
         _playSoundsForMoods();
       });
+      _celebrateIfRoundOver();
     }
   }
 
@@ -318,6 +356,7 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     _updateStatsIfMatchOrRoundOver();
     _updateMoodsAfterTrick();
     _playSoundsForMoods();
+    _celebrateIfRoundOver();
   }
 
   void _trickToWinnerAnimationFinished() {
@@ -519,7 +558,17 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
   Widget build(BuildContext context) {
     final layout = computeLayout(context, cardImageSet: widget.cardImageSet);
 
-    return Stack(
+    return DealingTransition(
+      layout: layout,
+      roundId: round,
+      isNewRound: round.previousTricks.isEmpty && round.currentTrick.cards.isEmpty,
+      numPlayers: round.rules.numPlayers,
+      cardsPerPlayer: round.players[0].hand.length,
+      firstPlayer: (round.dealer + 1) % round.rules.numPlayers,
+      humanCards: round.players[0].hand,
+      handOrdering: handDisplayOrdering,
+      isTrump: widget.tintTrumpCards ? trumpSuitPredicate(Suit.spades) : null,
+      child: Stack(
       children: <Widget>[
         _playerCards(layout),
         _trickCards(layout),
@@ -547,7 +596,7 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
         if (shouldShowScoreOverlayToggle()) scoreOverlayButton(),
         // Text("${round.dealer.toString()} ${round.status}, ${round.players.map((p) => p.bid).toList()} ${_isWaitingForHumanBid()} ${match.scores}"),
       ],
-    );
+    ));
   }
 }
 
@@ -756,6 +805,16 @@ class EndOfRoundDialog extends StatelessWidget {
           ...points.map((p) => _paddingAll(cellPad, pointsCell(p.toString())))
         ]);
 
+    // Points that count up from `from` when the dialog appears.
+    const countingDelay = Duration(milliseconds: 600);
+    TableRow countingRow(String title, List<int> points, List<int> from, Duration delay) => TableRow(children: [
+          _paddingAll(cellPad, headerCell(title)),
+          for (int i = 0; i < points.length; i++)
+            _paddingAll(cellPad, _paddingAll(cellPad, CountingText(
+                value: points[i], from: from[i], delay: delay,
+                textAlign: TextAlign.right, style: const TextStyle(fontSize: pointsFontSize))))
+        ]);
+
     String matchOverMessage() => match.winningTeam() == 0 ? "You win!" : "You lose :(";
 
     bool anyNonzero(Iterable<int> xs) => xs.any((x) => x != 0);
@@ -787,8 +846,8 @@ class EndOfRoundDialog extends StatelessWidget {
                         _paddingAll(cellPad, opponentTeamHeaderCell()),
                       ]),
                       pointsRow("Previous score", match.currentRound.initialScores),
-                      pointsRow("Points from tricks",
-                          [...scores.map((s) => s.successfulBidPoints + s.failedBidPoints)]),
+                      countingRow("Points from tricks",
+                          [...scores.map((s) => s.successfulBidPoints + s.failedBidPoints)], List.filled(scores.length, 0), countingDelay),
                       if (match.rules.penalizeBags)
                         pointsRow("Bags", [...scores.map((s) => s.overtricks)]),
                       if (anyNonzero(scores.map((s) => s.overtrickPenalty)))
@@ -799,7 +858,8 @@ class EndOfRoundDialog extends StatelessWidget {
                       if (anyNonzero(scores.map((s) => s.failedNilPoints)))
                         pointsRow("Nil bid failed",
                             [...scores.map((s) => s.failedNilPoints)]),
-                      pointsRow("Total score", [...scores.map((s) => s.endingMatchPoints)]),
+                      countingRow("Total score", [...scores.map((s) => s.endingMatchPoints)],
+                          match.currentRound.initialScores, countingDelay * 2.5),
                     ],
                   )),
               if (match.isMatchOver())
