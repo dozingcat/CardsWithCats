@@ -296,6 +296,9 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
   void _showEffectsForLastTrickCard() {
     final effects = Effects.of(context);
     final last = lastTrickCard(round.currentTrick, round.previousTricks, round.rules.numPlayers);
+    if (last != null && (effects?.burstForcedCardEffect(last.player) ?? false)) {
+      return;
+    }
     if (effects != null && last != null && isTrumpingIn(last.card, last.lead, trumpSuitPredicate(Suit.spades))) {
       effects.cardBurst(last.player, CardEffect.trumped);
     }
@@ -308,21 +311,19 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     if (effects == null || !round.isOver()) {
       return;
     }
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: const Duration(milliseconds: 1100))) {
+      return;
+    }
     var delay = const Duration(milliseconds: 1100);
     for (final p in const [0, 2]) {
       if (round.players[p].bid == 0 && !round.previousTricks.any((t) => t.winner == p)) {
-        effects.celebrate(
-          title: "Nil made!",
-          catImageIndex: p == 0 ? null : widget.catImageIndices[p],
-          style: Celebration.fireworks,
-          color: const Color(0xFF4FC3F7),
-          delay: delay,
-        );
+        effects.celebrateRound(RoundCelebration.nilMade,
+            catImageIndex: p == 0 ? null : widget.catImageIndices[p], delay: delay);
         delay += const Duration(milliseconds: 3000);
       }
     }
     if (match.isMatchOver() && match.winningTeam() == 0) {
-      effects.celebrate(style: Celebration.confetti, delay: delay);
+      effects.celebrateRound(RoundCelebration.matchWon, delay: delay);
     }
   }
 

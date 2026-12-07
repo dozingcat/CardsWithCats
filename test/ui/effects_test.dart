@@ -1,7 +1,10 @@
 import 'package:cards_with_cats/cards/card.dart';
 import 'package:cards_with_cats/cards/trick.dart';
 import 'package:cards_with_cats/common_ui.dart';
+import 'package:cards_with_cats/effects/debug_panel.dart';
 import 'package:cards_with_cats/effects/effects.dart';
+import 'package:cards_with_cats/soundeffects.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -186,5 +189,169 @@ void main() {
     expect(find.byType(ParticleField), findsNWidgets(CardEffect.values.length));
     await tester.pump(const Duration(seconds: 3));
     expect(find.byType(ParticleField), findsNothing);
+  });
+
+  group("Debug panel", () {
+    testWidgets("A forced card effect is shown once, and can be replayed", (tester) async {
+      final effects = EffectsController();
+      await pumpWithEffects(tester, effects, (layout) => const SizedBox());
+      expect(effects.burstForcedCardEffect(1), false);
+      expect(effects.canReplayCardBurst, false);
+      effects.forcedCardEffect = CardEffect.feathers;
+      expect(effects.burstForcedCardEffect(2), true);
+      expect(effects.forcedCardEffect, isNull);
+      expect(effects.burstForcedCardEffect(2), false);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(ParticleField), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+      expect(find.byType(ParticleField), findsNothing);
+      effects.replayLastCardBurst();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(find.byType(ParticleField), findsOneWidget);
+      await tester.pump(const Duration(seconds: 3));
+    });
+
+    testWidgets("Effects last longer in slow motion", (tester) async {
+      final effects = EffectsController();
+      await pumpWithEffects(tester, effects, (layout) => const SizedBox());
+      timeDilation = 4;
+      effects.cardBurst(1, CardEffect.gold);
+      await tester.pump(const Duration(seconds: 4));
+      expect(effects.activeEffects.length, 1);
+      await tester.pump(const Duration(seconds: 9));
+      expect(effects.activeEffects, isEmpty);
+      timeDilation = 1;
+    });
+
+    testWidgets("The panel forces effects and sets the speed", (tester) async {
+      final effects = EffectsController();
+      await pumpWithEffects(tester, effects, (layout) => Align(
+          alignment: Alignment.topRight, child: EffectsDebugPanel(controller: effects)));
+      await tester.tap(find.byIcon(Icons.bug_report));
+      await tester.pump();
+      await tester.tap(find.text("ominous"));
+      await tester.pump();
+      expect(effects.forcedCardEffect, CardEffect.ominous);
+      await tester.tap(find.text("ominous"));
+      await tester.pump();
+      expect(effects.forcedCardEffect, isNull);
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, "¼x"));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ChoiceChip, "¼x"));
+      await tester.pump();
+      expect(timeDilation, 4);
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, "1x"));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ChoiceChip, "1x"));
+      await tester.pump();
+      expect(timeDilation, 1);
+    });
+  });
+  group("Round celebrations", () {
+    testWidgets("Each celebration can be shown", (tester) async {
+      final effects = EffectsController();
+      await pumpWithEffects(tester, effects, (layout) => const SizedBox());
+      for (final kind in RoundCelebration.values) {
+        effects.celebrateRound(kind, catImageIndex: kind.showsCat ? 2 : null);
+        await tester.pump(const Duration(milliseconds: 800));
+        expect(find.byType(ParticleField), findsOneWidget, reason: "$kind");
+        await tester.pump(const Duration(seconds: 4));
+        expect(effects.activeEffects, isEmpty, reason: "$kind");
+      }
+    });
+
+    testWidgets("A forced celebration is shown once, for the chosen cat", (tester) async {
+      final effects = EffectsController();
+      await pumpWithEffects(tester, effects, (layout) => const SizedBox());
+      expect(effects.celebrateForcedRoundEnd([0, 1, 2, 3], delay: Duration.zero), false);
+      effects.forceRoundCelebration(RoundCelebration.nilMade, player: 2);
+      expect(effects.celebrateForcedRoundEnd([0, 3, 1, 2], delay: Duration.zero), true);
+      expect(effects.forcedRoundCelebration, isNull);
+      await tester.pump(const Duration(milliseconds: 800));
+      expect(find.text("Nil made!"), findsWidgets);
+      final catImage = find.byWidgetPredicate((w) => w is Image && w.image is AssetImage &&
+          (w.image as AssetImage).assetName == catImageForIndex(1));
+      expect(catImage, findsOneWidget);
+      expect(effects.celebrateForcedRoundEnd([0, 1, 2, 3], delay: Duration.zero), false);
+      await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets("The panel plays celebrations and forces them at round end", (tester) async {
+      final effects = EffectsController();
+      await pumpWithEffects(tester, effects, (layout) => Align(
+          alignment: Alignment.topRight, child: EffectsDebugPanel(controller: effects, catImageIndices: const [0, 1, 2, 3])));
+      tester.view.physicalSize = const Size(1000, 1400);
+      await tester.pump();
+      await tester.tap(find.byIcon(Icons.bug_report));
+      await tester.pump();
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, "Grand slam"));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ChoiceChip, "Grand slam"));
+      await tester.pump();
+      await tester.ensureVisible(find.text("Play now"));
+      await tester.pump();
+      await tester.tap(find.text("Play now"));
+      await tester.pump(const Duration(milliseconds: 800));
+      expect(find.text("Grand slam!"), findsWidgets);
+      await tester.pump(const Duration(seconds: 4));
+
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, "Shot the moon"));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ChoiceChip, "Shot the moon"));
+      await tester.pump();
+      await tester.ensureVisible(find.widgetWithText(ChoiceChip, "Left cat"));
+      await tester.pump();
+      await tester.tap(find.widgetWithText(ChoiceChip, "Left cat"));
+      await tester.pump();
+      await tester.ensureVisible(find.text("At round end"));
+      await tester.pump();
+      await tester.tap(find.text("At round end"));
+      await tester.pump();
+      expect(effects.forcedRoundCelebration, RoundCelebration.moonShot);
+      expect(effects.forcedCelebrationPlayer, 1);
+      expect(find.text("Next round end: Shot the moon (cat)"), findsOneWidget);
+    });
+  });
+
+  group("Sounds", () {
+    testWidgets("Card effects and celebrations play sounds", (tester) async {
+      final effects = EffectsController();
+      final sounds = <EffectSound>[];
+      effects.onSound = sounds.add;
+      await pumpWithEffects(tester, effects, (layout) => const SizedBox());
+      for (final effect in CardEffect.values) {
+        effects.cardBurst(1, effect);
+      }
+      expect(sounds, [
+        EffectSound.trump,
+        EffectSound.queenOfSpades,
+        EffectSound.heartsBroken,
+        EffectSound.celebration,
+        EffectSound.celebration,
+      ]);
+      sounds.clear();
+      effects.celebrateRound(RoundCelebration.moonShot, delay: const Duration(seconds: 1));
+      expect(sounds, isEmpty);
+      await tester.pump(const Duration(milliseconds: 1100));
+      expect(sounds, [EffectSound.celebration]);
+      effects.celebrateRound(RoundCelebration.matchWon);
+      effects.celebrateRound(RoundCelebration.bidMade);
+      // Making your bid in Oh Hell is too common for a sound.
+      expect(sounds, [EffectSound.celebration, EffectSound.victory]);
+      await tester.pump(const Duration(seconds: 5));
+    });
+
+    testWidgets("No sounds when disabled or cleared", (tester) async {
+      final effects = EffectsController();
+      final sounds = <EffectSound>[];
+      effects.onSound = sounds.add;
+      effects.playSound(EffectSound.victory, delay: const Duration(seconds: 1));
+      effects.clear();
+      await tester.pump(const Duration(seconds: 2));
+      effects.enabled = false;
+      effects.cardBurst(1, CardEffect.trumped);
+      effects.playSound(EffectSound.victory);
+      expect(sounds, isEmpty);
+    });
   });
 }

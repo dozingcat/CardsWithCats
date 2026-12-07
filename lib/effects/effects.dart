@@ -2,10 +2,12 @@ import 'dart:async';
 import 'dart:math';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 
 import '../cards/card.dart';
 import '../cards/trick.dart';
 import '../common_ui.dart';
+import '../soundeffects.dart';
 import 'particles.dart';
 
 export 'particles.dart';
@@ -51,11 +53,27 @@ class EffectsController extends ChangeNotifier {
       return;
     }
     late final Timer timer;
-    timer = Timer(delay, () {
+    // Effects are drawn with tickers, which slow down along with
+    // `timeDilation` (as with the debug panel's speed control), so their
+    // timers should too.
+    timer = Timer(delay * timeDilation, () {
       _timers.remove(timer);
       fn();
     });
     _timers.add(timer);
+  }
+
+  // Plays sounds for effects. Set by the app to its sound player; null in
+  // most tests.
+  void Function(EffectSound sound)? onSound;
+
+  // Plays a sound after `delay`, if effects are enabled. Pending sounds are
+  // cancelled by `clear`, like effects.
+  void playSound(EffectSound sound, {Duration delay = Duration.zero}) {
+    if (!enabled) {
+      return;
+    }
+    _after(delay, () => onSound?.call(sound));
   }
 
   // Shows the effect after `delay`, for `duration`.
@@ -92,9 +110,56 @@ class EffectsController extends ChangeNotifier {
         duration: duration, delay: delay);
   }
 
+  // For testing effects with the debug panel: the effect to show on the next
+  // trick card, regardless of what it is.
+  CardEffect? _forcedCardEffect;
+  CardEffect? get forcedCardEffect => _forcedCardEffect;
+  set forcedCardEffect(CardEffect? effect) {
+    _forcedCardEffect = effect;
+    notifyListeners();
+  }
+
+  ({int displayIndex, CardEffect effect})? _lastCardBurst;
+  bool get canReplayCardBurst => _lastCardBurst != null;
+
+  // Games call this before choosing the effect for a trick card. If an effect
+  // was forced from the debug panel, shows it and returns true, and the game
+  // should skip its own effect.
+  bool burstForcedCardEffect(int displayIndex) {
+    final forced = _forcedCardEffect;
+    if (forced == null || !enabled) {
+      return false;
+    }
+    _forcedCardEffect = null;
+    cardBurst(displayIndex, forced);
+    return true;
+  }
+
+  // Shows the most recent card effect again, in the same place.
+  void replayLastCardBurst() {
+    final last = _lastCardBurst;
+    if (last != null) {
+      cardBurst(last.displayIndex, last.effect);
+    }
+  }
+
   // A burst of particles on the trick card played by the player who is drawn
   // at `displayIndex`.
   void cardBurst(int displayIndex, CardEffect effect, {Duration delay = Duration.zero}) {
+    if (enabled) {
+      _lastCardBurst = (displayIndex: displayIndex, effect: effect);
+    }
+    final sound = switch (effect) {
+      CardEffect.trumped => EffectSound.trump,
+      CardEffect.ominous => EffectSound.queenOfSpades,
+      CardEffect.hearts => EffectSound.heartsBroken,
+      CardEffect.gold || CardEffect.rainbow => EffectSound.celebration,
+      // Not currently used by any game; may be for a special Rook card.
+      CardEffect.feathers => null,
+    };
+    if (sound != null) {
+      playSound(sound, delay: delay);
+    }
     particles((rng, layout) {
       final rect = layout.trickCardAreaForPlayer(displayIndex);
       final scale = rect.width;
@@ -146,6 +211,87 @@ class EffectsController extends ChangeNotifier {
         ]), duration: duration, delay: delay);
   }
 
+  // The end of round celebrations, shared by the games and the debug panel.
+  // `catImageIndex` is the cat who did it, or null if it was the human
+  // player (or a team).
+  void celebrateRound(RoundCelebration kind, {int? catImageIndex, Duration delay = Duration.zero}) {
+    if (kind.sound case final sound?) {
+      playSound(sound, delay: delay);
+    }
+    switch (kind) {
+      case RoundCelebration.moonShot:
+        celebrate(
+          title: catImageIndex == null ? "You shot the moon!" : "Shot the moon!",
+          catImageIndex: catImageIndex,
+          style: Celebration.stars,
+          color: const Color(0xFFFFE082),
+          delay: delay,
+        );
+      case RoundCelebration.nilMade:
+        celebrate(
+          title: "Nil made!",
+          catImageIndex: catImageIndex,
+          style: Celebration.fireworks,
+          color: const Color(0xFF4FC3F7),
+          delay: delay,
+        );
+      case RoundCelebration.bidMade:
+        // Sparkles above the human player's hand.
+        particles((rng, layout) {
+          final handArea = AiPlayerImage.playerRect(layout, 0);
+          final scale = layout.playerHeight * 2.5;
+          return [
+            for (final x in const [0.3, 0.5, 0.7])
+              ...ParticleRecipes.goldSparkle(rng, Offset(handArea.width * x, handArea.top - scale * 0.3), scale),
+          ];
+        }, delay: delay);
+      case RoundCelebration.smallSlam:
+      case RoundCelebration.grandSlam:
+        celebrate(
+          title: kind == RoundCelebration.grandSlam ? "Grand slam!" : "Small slam!",
+          style: Celebration.fireworks,
+          color: const Color(0xFFBA68C8),
+          delay: delay,
+        );
+      case RoundCelebration.cleanSweep:
+        celebrate(title: "Clean sweep!", style: Celebration.fireworks, color: const Color(0xFFFF8A65), delay: delay);
+      case RoundCelebration.allTricks:
+        celebrate(title: "All ten tricks!", style: Celebration.fireworks, color: const Color(0xFFFF8A65), delay: delay);
+      case RoundCelebration.matchWon:
+        celebrate(style: Celebration.confetti, delay: delay);
+    }
+  }
+
+  // For testing with the debug panel: the celebration to show at the end of
+  // the next round, regardless of what happened. `forcedCelebrationPlayer` is
+  // who did it, for celebrations that show a cat.
+  RoundCelebration? _forcedRoundCelebration;
+  int _forcedCelebrationPlayer = 0;
+  RoundCelebration? get forcedRoundCelebration => _forcedRoundCelebration;
+  int get forcedCelebrationPlayer => _forcedCelebrationPlayer;
+
+  void forceRoundCelebration(RoundCelebration? kind, {int player = 0}) {
+    _forcedRoundCelebration = kind;
+    _forcedCelebrationPlayer = player;
+    notifyListeners();
+  }
+
+  // Games call this when a round ends, before their own celebrations. If one
+  // was forced from the debug panel, shows it and returns true, and the game
+  // should skip its own.
+  bool celebrateForcedRoundEnd(List<int> catImageIndices, {required Duration delay}) {
+    final forced = _forcedRoundCelebration;
+    if (forced == null || !enabled) {
+      return false;
+    }
+    _forcedRoundCelebration = null;
+    notifyListeners();
+    final player = _forcedCelebrationPlayer;
+    celebrateRound(forced,
+        catImageIndex: (player == 0 || player >= catImageIndices.length) ? null : catImageIndices[player], delay: delay);
+    return true;
+  }
+
   @override
   void dispose() {
     clear();
@@ -156,6 +302,26 @@ class EffectsController extends ChangeNotifier {
 enum CardEffect { trumped, ominous, hearts, gold, rainbow, feathers }
 
 enum Celebration { confetti, stars, fireworks }
+
+enum RoundCelebration {
+  moonShot("Shot the moon", "Hearts", showsCat: true),
+  nilMade("Nil made", "Spades", showsCat: true),
+  // Common enough that it doesn't get a sound.
+  bidMade("Made bid", "Oh Hell", sound: null),
+  smallSlam("Small slam", "Bridge"),
+  grandSlam("Grand slam", "Bridge"),
+  cleanSweep("Clean sweep", "Rook"),
+  allTricks("All ten tricks", "500"),
+  matchWon("Match won", "All games", sound: EffectSound.victory);
+
+  final String label;
+  final String game;
+  // Whether it shows the cat who did it, when it wasn't the human player.
+  final bool showsCat;
+  final EffectSound? sound;
+
+  const RoundCelebration(this.label, this.game, {this.showsCat = false, this.sound = EffectSound.celebration});
+}
 
 // Provides the effects controller to the games and dialogs. When effects are
 // disabled, or there's no `Effects` above a widget (as in most tests), `of`

@@ -114,6 +114,11 @@ void main() {
     // No new deal after the round starts.
     expect(find.byType(DealAnimation), findsNothing);
 
+    // A celebration forced from the debug panel replaces the round's own.
+    effects.forceRoundCelebration(RoundCelebration.moonShot, player: 1);
+    final sounds = <EffectSound>[];
+    effects.onSound = sounds.add;
+
     // Play the round, watching for effects on the Rook card and trumps.
     final isTrump = rookTrumpPredicate(choice.trump)!;
     var expectedCardEffects = 0;
@@ -142,7 +147,12 @@ void main() {
     await pumpFor(tester, 1300);
     expect(find.text("Round score"), findsOneWidget);
     expect(find.byType(CountingText), findsNWidgets(4));
-    await pumpFor(tester, 5000);
+    await pumpFor(tester, 800);
+    expect(find.text("Shot the moon!"), findsWidgets);
+    expect(find.text("Clean sweep!"), findsNothing);
+    expect(effects.forcedRoundCelebration, isNull);
+    expect(sounds, contains(EffectSound.celebration));
+    await pumpFor(tester, 4200);
     final scores = round.contractScoresForTeams();
     expect(find.text(scores[0].toString()), findsWidgets);
     expect(find.text(scores[1].toString()), findsWidgets);

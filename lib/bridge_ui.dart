@@ -546,6 +546,9 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
   void _showEffectsForLastTrickCard() {
     final effects = Effects.of(context);
     final last = lastTrickCard(round.currentTrick, round.previousTricks, 4);
+    if (last != null && (effects?.burstForcedCardEffect(_displayIndexForPlayer(last.player)) ?? false)) {
+      return;
+    }
     if (effects != null && last != null && isTrumpingIn(last.card, last.lead, trumpSuitPredicate(round.trumpSuit()))) {
       effects.cardBurst(_displayIndexForPlayer(last.player), CardEffect.trumped);
     }
@@ -559,19 +562,18 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
     if (effects == null || !round.isOver() || contract == null) {
       return;
     }
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: const Duration(milliseconds: 1100))) {
+      return;
+    }
     var delay = const Duration(milliseconds: 1100);
     final madeContract = round.numTricksWonByDeclarer() >= contract.bid.numTricksRequired;
     if (contract.declarer % 2 == 0 && madeContract && (contract.bid.isSlam || contract.bid.isGrandSlam)) {
-      effects.celebrate(
-        title: contract.bid.isGrandSlam ? "Grand slam!" : "Small slam!",
-        style: Celebration.fireworks,
-        color: const Color(0xFFBA68C8),
-        delay: delay,
-      );
+      effects.celebrateRound(contract.bid.isGrandSlam ? RoundCelebration.grandSlam : RoundCelebration.smallSlam,
+          delay: delay);
       delay += const Duration(milliseconds: 3000);
     }
     if (match.isMatchOver() && match.winningTeam() == 0) {
-      effects.celebrate(style: Celebration.confetti, delay: delay);
+      effects.celebrateRound(RoundCelebration.matchWon, delay: delay);
     }
   }
 

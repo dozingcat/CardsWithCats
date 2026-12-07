@@ -245,6 +245,9 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
   void _showEffectsForLastTrickCard() {
     final effects = Effects.of(context);
     final last = lastTrickCard(round.currentTrick, round.previousTricks, round.rules.numPlayers);
+    if (last != null && (effects?.burstForcedCardEffect(last.player) ?? false)) {
+      return;
+    }
     if (effects == null || last == null) {
       return;
     }
@@ -269,20 +272,18 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
     if (effects == null || !round.isOver()) {
       return;
     }
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: const Duration(milliseconds: 1100))) {
+      return;
+    }
     var delay = const Duration(milliseconds: 1100);
     final shooter = (round.rules.moonShooting == MoonShooting.disabled) ? null : moonShooter(round.previousTricks);
     if (shooter != null) {
-      effects.celebrate(
-        title: shooter == 0 ? "You shot the moon!" : "Shot the moon!",
-        catImageIndex: shooter == 0 ? null : widget.catImageIndices[shooter],
-        style: Celebration.stars,
-        color: const Color(0xFFFFE082),
-        delay: delay,
-      );
+      effects.celebrateRound(RoundCelebration.moonShot,
+          catImageIndex: shooter == 0 ? null : widget.catImageIndices[shooter], delay: delay);
       delay += const Duration(milliseconds: 3000);
     }
     if (match.isMatchOver() && match.winningPlayers().contains(0)) {
-      effects.celebrate(style: Celebration.confetti, delay: delay);
+      effects.celebrateRound(RoundCelebration.matchWon, delay: delay);
     }
   }
 

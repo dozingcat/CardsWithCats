@@ -361,6 +361,9 @@ class FiveHundredMatchState extends State<FiveHundredMatchDisplay> {
   void _showEffectsForLastTrickCard() {
     final effects = Effects.of(context);
     final last = lastTrickCard(round.currentTrick, round.previousTricks, numPlayers);
+    if (last != null && (effects?.burstForcedCardEffect(last.player) ?? false)) {
+      return;
+    }
     if (effects == null || last == null) {
       return;
     }
@@ -378,13 +381,16 @@ class FiveHundredMatchState extends State<FiveHundredMatchDisplay> {
     if (effects == null || !round.isOver() || round.isPassedOut()) {
       return;
     }
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: const Duration(milliseconds: 1100))) {
+      return;
+    }
     var delay = const Duration(milliseconds: 1100);
     if (round.tricksTakenByTeam()[0] == numTricksPerRound) {
-      effects.celebrate(title: "All ten tricks!", style: Celebration.fireworks, color: const Color(0xFFFF8A65), delay: delay);
+      effects.celebrateRound(RoundCelebration.allTricks, delay: delay);
       delay += const Duration(milliseconds: 3000);
     }
     if (match.isMatchOver() && match.winningTeam() == 0) {
-      effects.celebrate(style: Celebration.confetti, delay: delay);
+      effects.celebrateRound(RoundCelebration.matchWon, delay: delay);
     }
   }
 

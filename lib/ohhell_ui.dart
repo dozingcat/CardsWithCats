@@ -282,6 +282,9 @@ class OhHellMatchState extends State<OhHellMatchDisplay> {
   void _showEffectsForLastTrickCard() {
     final effects = Effects.of(context);
     final last = lastTrickCard(round.currentTrick, round.previousTricks, round.rules.numPlayers);
+    if (last != null && (effects?.burstForcedCardEffect(last.player) ?? false)) {
+      return;
+    }
     if (effects != null && last != null && isTrumpingIn(last.card, last.lead, trumpSuitPredicate(round.trumpSuit))) {
       effects.cardBurst(last.player, CardEffect.trumped);
     }
@@ -294,20 +297,16 @@ class OhHellMatchState extends State<OhHellMatchDisplay> {
     if (effects == null || !round.isOver()) {
       return;
     }
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: const Duration(milliseconds: 1100))) {
+      return;
+    }
     const delay = Duration(milliseconds: 1100);
     final tricksTaken = round.previousTricks.where((t) => t.winner == 0).length;
     if (round.players[0].bid == tricksTaken) {
-      effects.particles((rng, layout) {
-        final handArea = AiPlayerImage.playerRect(layout, 0);
-        final scale = layout.playerHeight * 2.5;
-        return [
-          for (final x in const [0.3, 0.5, 0.7])
-            ...ParticleRecipes.goldSparkle(rng, Offset(handArea.width * x, handArea.top - scale * 0.3), scale),
-        ];
-      }, delay: delay);
+      effects.celebrateRound(RoundCelebration.bidMade, delay: delay);
     }
     if (match.isMatchOver() && match.winningPlayers().contains(0)) {
-      effects.celebrate(style: Celebration.confetti, delay: delay);
+      effects.celebrateRound(RoundCelebration.matchWon, delay: delay);
     }
   }
 

@@ -7,6 +7,7 @@ import 'package:cards_with_cats/soundeffects.dart';
 import 'package:cards_with_cats/stats/stats_json.dart';
 import 'package:cards_with_cats/stats/stats_store.dart';
 import 'package:cards_with_cats/stats_dialog.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -28,6 +29,7 @@ import 'five_hundred_ui.dart';
 import 'spades/spades.dart';
 
 import 'common_ui.dart';
+import 'effects/debug_panel.dart';
 import 'effects/effects.dart';
 import 'card_images.dart';
 import 'hearts_ui.dart';
@@ -51,7 +53,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      // debugShowCheckedModeBanner: false,
+      debugShowCheckedModeBanner: false,
       title: appTitle,
       theme: ThemeData(
         primarySwatch: Colors.blue,
@@ -123,6 +125,7 @@ class _MyHomePageState extends State<MyHomePage> {
     super.initState();
     catIndices = randomizedCatImageIndices(rng);
     soundPlayer.init();
+    effectsController.onSound = soundPlayer.playEffectSound;
     cardImageSettings.addListener(_cardImageSettingsChanged);
     _readPreferences();
 
@@ -1305,6 +1308,9 @@ class _MyHomePageState extends State<MyHomePage> {
               initialGameType: matchType,
           ),
           if (dialogMode == DialogMode.none) _menuIcon(layout),
+          // For looking at effects in detail; not shown in release builds.
+          if (kDebugMode && dialogMode == DialogMode.none)
+            Positioned(top: 8, right: 8, child: EffectsDebugPanel(controller: effectsController, catImageIndices: catIndices, soundPlayer: soundPlayer)),
 
           if (runningTimingTestAnimation) timingTestAnimation(),
           if (showingAnimationSpeedWarningDialog) animationSpeedWarningDialog(layout.displaySize),

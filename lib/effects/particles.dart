@@ -514,7 +514,7 @@ class ParticleRecipes {
 
   // Confetti falling from the top of the screen and shot from the bottom
   // corners.
-  static List<Particle> confetti(Random rng, Size area, {int count = 160}) {
+  static List<Particle> confetti(Random rng, Size area, {int count = 300}) {
     final scale = area.shortestSide;
     final particles = <Particle>[];
     for (int i = 0; i < count; i++) {
@@ -580,7 +580,7 @@ class ParticleRecipes {
   }
 
   // A sequence of fireworks bursting at random places.
-  static List<Particle> fireworks(Random rng, Size area, {int bursts = 10}) {
+  static List<Particle> fireworks(Random rng, Size area, {int bursts = 6}) {
     final scale = area.shortestSide;
     final particles = <Particle>[];
     for (int b = 0; b < bursts; b++) {
