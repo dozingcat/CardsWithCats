@@ -558,25 +558,35 @@ class ParticleRecipes {
     ];
   }
 
-  // Confetti falling from the top of the screen and shot from the bottom
-  // corners.
+  // Confetti falling from the top of the screen and shot from cannons in the
+  // bottom corners.
   static List<Particle> confetti(Random rng, Size area, {int count = 300}) {
     final scale = area.shortestSide;
+    final gravity = scale * 0.9;
+    const cannonDrag = 1.6;
     final particles = <Particle>[];
     for (int i = 0; i < count; i++) {
       final fromCannon = i % 3 != 0;
       final left = i.isEven;
-      final position = fromCannon
-          ? Offset(left ? 0 : area.width, area.height)
-          : Offset(rng.nextDouble() * area.width, -scale * 0.05);
-      final velocity = fromCannon
-          ? _polar(_between(rng, 1.1, 1.8) * scale, left ? _between(rng, -1.35, -0.85) : pi - _between(rng, -1.35, -0.85).abs())
-          : Offset(_between(rng, -0.05, 0.05) * scale, _between(rng, 0.1, 0.3) * scale);
+      final Offset position;
+      final Offset velocity;
+      if (fromCannon) {
+        position = Offset(left ? 0 : area.width, area.height);
+        // Aim for heights that average halfway up the screen, whatever its
+        // aspect ratio, and spread sideways in proportion to the width.
+        final height = _between(rng, 0.3, 0.7) * area.height;
+        final vy = -_launchSpeedForHeight(height, gravity, cannonDrag);
+        final vx = _between(rng, 0.15, 0.6) * area.width * cannonDrag;
+        velocity = Offset(left ? vx : -vx, vy);
+      } else {
+        position = Offset(rng.nextDouble() * area.width, -scale * 0.05);
+        velocity = Offset(_between(rng, -0.05, 0.05) * scale, _between(rng, 0.1, 0.3) * scale);
+      }
       particles.add(Particle(
         position: position,
         velocity: velocity,
-        acceleration: Offset(0, scale * 0.9),
-        drag: fromCannon ? 1.6 : 0.6,
+        acceleration: Offset(0, gravity),
+        drag: fromCannon ? cannonDrag : 0.6,
         size: _between(rng, 0.018, 0.03) * scale,
         color: _pick(rng, festiveColors),
         shape: (i % 7 == 0) ? ParticleShape.star : ParticleShape.confetti,
@@ -591,6 +601,27 @@ class ParticleRecipes {
       ));
     }
     return particles;
+  }
+
+  // The upward speed that makes a particle with this gravity and drag rise to
+  // `height`. With drag k the peak is v/k - (g/k²)·ln(1 + kv/g), which has no
+  // closed form inverse, so this does a binary search.
+  static double _launchSpeedForHeight(double height, double gravity, double drag) {
+    double peak(double v) => v / drag - gravity / (drag * drag) * log(1 + drag * v / gravity);
+    double lo = 0;
+    double hi = sqrt(2 * gravity * height) + drag * height;
+    while (peak(hi) < height) {
+      hi *= 2;
+    }
+    for (int i = 0; i < 40; i++) {
+      final mid = (lo + hi) / 2;
+      if (peak(mid) < height) {
+        lo = mid;
+      } else {
+        hi = mid;
+      }
+    }
+    return (lo + hi) / 2;
   }
 
   // Twinkling stars across the screen and a few shooting stars.
