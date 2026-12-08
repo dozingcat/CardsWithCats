@@ -386,7 +386,7 @@ class FiveHundredMatchState extends State<FiveHundredMatchDisplay> {
     }
     var delay = const Duration(milliseconds: 1100);
     if (round.tricksTakenByTeam()[0] == numTricksPerRound) {
-      effects.celebrateRound(RoundCelebration.allTricks, delay: delay);
+      effects.celebrateRound(RoundCelebration.slam, delay: delay);
       delay += const Duration(milliseconds: 3000);
     }
     if (match.isMatchOver() && match.winningTeam() == 0) {

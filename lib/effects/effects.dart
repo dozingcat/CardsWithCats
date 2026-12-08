@@ -8,8 +8,10 @@ import '../cards/card.dart';
 import '../cards/trick.dart';
 import '../common_ui.dart';
 import '../soundeffects.dart';
+import 'broken_heart.dart';
 import 'particles.dart';
 
+export 'broken_heart.dart';
 export 'particles.dart';
 
 // Draws an effect. `layout` is the current game layout, so effects can find
@@ -158,7 +160,18 @@ class EffectsController extends ChangeNotifier {
       CardEffect.feathers => null,
     };
     if (sound != null) {
-      playSound(sound, delay: delay);
+      // The breaking sound is timed to when the heart shatters.
+      final soundDelay = effect == CardEffect.hearts
+          ? delay + Duration(milliseconds: (BrokenHeart.breakSeconds * 1000).round())
+          : delay;
+      playSound(sound, delay: soundDelay);
+    }
+    if (effect == CardEffect.hearts) {
+      add((context, layout) {
+        final rect = layout.trickCardAreaForPlayer(displayIndex);
+        return BrokenHeart(center: rect.center, size: rect.width * 1.1);
+      }, duration: const Duration(milliseconds: 2400), delay: delay);
+      return;
     }
     particles((rng, layout) {
       final rect = layout.trickCardAreaForPlayer(displayIndex);
@@ -166,7 +179,7 @@ class EffectsController extends ChangeNotifier {
       return switch (effect) {
         CardEffect.trumped => ParticleRecipes.trumpSparks(rng, rect.center, scale),
         CardEffect.ominous => ParticleRecipes.ominousSmoke(rng, rect.center, scale),
-        CardEffect.hearts => ParticleRecipes.floatingHearts(rng, rect.topCenter, scale),
+        CardEffect.hearts => const [], // Drawn by BrokenHeart above.
         CardEffect.gold => ParticleRecipes.goldSparkle(rng, rect.center, scale),
         CardEffect.rainbow => ParticleRecipes.goldSparkle(rng, rect.center, scale, rainbow: true),
         CardEffect.feathers => ParticleRecipes.feathers(rng, rect.center, scale),
@@ -245,18 +258,16 @@ class EffectsController extends ChangeNotifier {
               ...ParticleRecipes.goldSparkle(rng, Offset(handArea.width * x, handArea.top - scale * 0.3), scale),
           ];
         }, delay: delay);
-      case RoundCelebration.smallSlam:
+      case RoundCelebration.slam:
       case RoundCelebration.grandSlam:
         celebrate(
-          title: kind == RoundCelebration.grandSlam ? "Grand slam!" : "Small slam!",
+          title: kind == RoundCelebration.grandSlam ? "Grand slam!" : "Slam!",
           style: Celebration.fireworks,
           color: const Color(0xFFBA68C8),
           delay: delay,
         );
       case RoundCelebration.cleanSweep:
         celebrate(title: "Clean sweep!", style: Celebration.fireworks, color: const Color(0xFFFF8A65), delay: delay);
-      case RoundCelebration.allTricks:
-        celebrate(title: "All ten tricks!", style: Celebration.fireworks, color: const Color(0xFFFF8A65), delay: delay);
       case RoundCelebration.matchWon:
         celebrate(style: Celebration.confetti, delay: delay);
     }
@@ -308,10 +319,10 @@ enum RoundCelebration {
   nilMade("Nil made", "Spades", showsCat: true),
   // Common enough that it doesn't get a sound.
   bidMade("Made bid", "Oh Hell", sound: null),
-  smallSlam("Small slam", "Bridge"),
+  // A small slam in Bridge, or taking all ten tricks in 500.
+  slam("Slam", "Bridge, 500"),
   grandSlam("Grand slam", "Bridge"),
   cleanSweep("Clean sweep", "Rook"),
-  allTricks("All ten tricks", "500"),
   matchWon("Match won", "All games", sound: EffectSound.victory);
 
   final String label;

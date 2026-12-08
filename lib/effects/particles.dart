@@ -22,6 +22,8 @@ enum ParticleShape {
   glyph,
   // A ring that expands from its position.
   ring,
+  // A sharp triangular fragment that tumbles, like broken glass.
+  shard,
 }
 
 class Particle {
@@ -239,6 +241,20 @@ class _ParticlePainter extends CustomPainter {
           // Flipping makes the piece look like it's tumbling in 3D.
           canvas.scale(1, cos(p.rotation * 2.3 + p.phase));
           canvas.drawRect(Rect.fromCenter(center: Offset.zero, width: s, height: s * 0.55), _paint);
+          canvas.restore();
+        case ParticleShape.shard:
+          canvas.save();
+          canvas.translate(pos.dx, pos.dy);
+          canvas.rotate(p.rotation);
+          canvas.scale(1, cos(p.rotation * 1.7 + p.phase));
+          canvas.drawPath(
+            Path()
+              ..moveTo(-s / 2, -s * 0.2)
+              ..lineTo(s / 2, -s * 0.05)
+              ..lineTo(-s * 0.1, s * 0.3)
+              ..close(),
+            _paint,
+          );
           canvas.restore();
         case ParticleShape.star:
           canvas.save();
@@ -466,6 +482,36 @@ class ParticleRecipes {
           delay: _between(rng, 0, 0.3),
           fadeStart: 0.5,
         ),
+    ];
+  }
+
+  // Shards flying out of a heart that broke along `crack` (relative to
+  // `center`), and little hearts rising out of the break, after `delay`
+  // seconds. `size` is the width of the heart.
+  static List<Particle> heartShards(Random rng, Offset center, double size, List<Offset> crack, {double delay = 0}) {
+    final colors = [const Color(0xFFE53935), const Color(0xFFB71C1C), const Color(0xFFFF8A80), Colors.white];
+    final hearts = floatingHearts(rng, center + crack[crack.length ~/ 2], size * 0.9, count: 10);
+    for (final h in hearts) {
+      h.delay += delay + 0.05;
+    }
+    return [
+      for (int i = 0; i < 22; i++)
+        Particle(
+          position: center + _pick(rng, crack),
+          velocity: _polar(_between(rng, 1.2, 3.2) * size, _between(rng, -pi * 0.95, -pi * 0.05)),
+          acceleration: Offset(0, size * 6),
+          drag: 1.2,
+          size: _between(rng, 0.06, 0.14) * size,
+          color: _pick(rng, colors),
+          shape: ParticleShape.shard,
+          rotation: rng.nextDouble() * 2 * pi,
+          spin: _between(rng, -14, 14),
+          phase: rng.nextDouble() * 2 * pi,
+          lifetime: _between(rng, 0.6, 1.0),
+          delay: delay,
+          fadeStart: 0.5,
+        ),
+      ...hearts,
     ];
   }
 

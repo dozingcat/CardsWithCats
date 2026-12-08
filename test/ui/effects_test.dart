@@ -325,10 +325,13 @@ void main() {
       expect(sounds, [
         EffectSound.trump,
         EffectSound.queenOfSpades,
-        EffectSound.heartsBroken,
         EffectSound.celebration,
         EffectSound.celebration,
       ]);
+      // Hearts breaking sounds when the heart shatters.
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(sounds.last, EffectSound.heartsBroken);
+      await tester.pump(const Duration(seconds: 3));
       sounds.clear();
       effects.celebrateRound(RoundCelebration.moonShot, delay: const Duration(seconds: 1));
       expect(sounds, isEmpty);
@@ -353,5 +356,20 @@ void main() {
       effects.playSound(EffectSound.victory);
       expect(sounds, isEmpty);
     });
+  });
+
+  testWidgets("The broken heart cracks and shatters", (tester) async {
+    final effects = EffectsController();
+    await pumpWithEffects(tester, effects, (layout) => const SizedBox());
+    effects.cardBurst(2, CardEffect.hearts);
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.byType(BrokenHeart), findsOneWidget);
+    // Shards and little hearts appear after it breaks.
+    for (int i = 0; i < 20; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.byType(BrokenHeart), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.byType(BrokenHeart), findsNothing);
   });
 }
