@@ -81,6 +81,58 @@ Future<RookMatch Function()> pumpRookMatch(WidgetTester tester, Random rng, Rook
   return () => match;
 }
 
+// Plays a round with seed 6, where the human bids 70 and the human's team
+// takes every point because the opponents play their weakest cards. Returns
+// the celebration sounds played at the end of the round.
+Future<List<EffectSound>> playCleanSweepRound(WidgetTester tester, List<int> initialScores) async {
+  final rng = Random(6);
+  int strength(PlayingCard c, RookRound round) =>
+      pointsForCard(c, round.rules) * 100 + (c is SuitedCard ? c.rank.index : 50);
+  List<PlayingCard> weakestFirst(RookRound round) =>
+      [...round.legalPlaysForCurrentPlayer()]..sort((a, b) => strength(a, round) - strength(b, round));
+  final effects = EffectsController();
+  final getMatch = await pumpRookMatch(tester, rng, RookAiFunctions(
+    chooseBid: (args) => null,
+    chooseDiscardsAndTrump: (round) => chooseDiscardsAndTrump(round, rng),
+    // The partner plays their strongest card and the opponents their weakest.
+    chooseCard: (round) => round.currentPlayerIndex() == 2 ? weakestFirst(round).last : weakestFirst(round).first,
+    runInIsolate: false,
+  ), effects: effects);
+  await tester.pump();
+  getMatch().currentRound.initialScores = initialScores;
+  await pumpFor(tester, 3000);
+  final round = getMatch().currentRound;
+  await tester.tap(find.text("Bid 70"));
+  await pumpFor(tester, 3500);
+  final choice = chooseDiscardsAndTrump(round, rng);
+  for (final c in choice.discards) {
+    await tapHandCard(tester, c);
+  }
+  await tester.tap(find.text(choice.trump.symbolChar));
+  await tester.pump();
+  await tester.tap(find.text("Start round"));
+  await tester.pump();
+  final sounds = <EffectSound>[];
+  effects.onSound = sounds.add;
+  for (int steps = 0; steps < 3000 && !round.isOver(); steps++) {
+    if (find.text("OK").hitTestable().evaluate().isNotEmpty) {
+      await tester.tap(find.text("OK"));
+    }
+    if (round.currentPlayerIndex() == 0 && round.currentTrick.cards.length < 4) {
+      await tapHandCard(tester, weakestFirst(round).last);
+    }
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  expect(round.isOver(), true);
+  expect(round.teamPointsTaken()[1], 0);
+  sounds.clear();
+  await pumpFor(tester, 1500);
+  final result = sounds.where((s) => s == EffectSound.celebration || s == EffectSound.victory).toList();
+  // Let the celebrations finish.
+  await pumpFor(tester, 6000);
+  return result;
+}
+
 void main() {
   testWidgets("Effects: dealing, card effects, and counting scores", (tester) async {
     final rng = Random(7);
@@ -532,6 +584,16 @@ void main() {
         expect(w.backgroundColor, null, reason: "card ${w.card}");
       }
     });
+  });
+
+  testWidgets("A clean sweep is celebrated during the match", (tester) async {
+    final sounds = await playCleanSweepRound(tester, [0, 0]);
+    expect(sounds, [EffectSound.celebration]);
+  });
+
+  testWidgets("Winning the match is celebrated instead of the round", (tester) async {
+    final sounds = await playCleanSweepRound(tester, [250, 0]);
+    expect(sounds, [EffectSound.victory]);
   });
 
   testWidgets("Stats are recorded once when the round and match end", (tester) async {

@@ -415,13 +415,16 @@ class RookMatchState extends State<RookMatchDisplay> {
     if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: const Duration(milliseconds: 1100))) {
       return;
     }
-    var delay = const Duration(milliseconds: 1100);
+    // At the end of the match, only celebrate winning it, and nothing if you lost.
+    if (match.isMatchOver()) {
+      if (match.winningTeam() == 0) {
+        effects.celebrateRound(RoundCelebration.matchWon, delay: const Duration(milliseconds: 1100));
+      }
+      return;
+    }
+    const delay = Duration(milliseconds: 1100);
     if (round.teamPointsTaken()[0] > 0 && round.teamPointsTaken()[1] == 0) {
       effects.celebrateRound(RoundCelebration.cleanSweep, delay: delay);
-      delay += const Duration(milliseconds: 3000);
-    }
-    if (match.isMatchOver() && match.winningTeam() == 0) {
-      effects.celebrateRound(RoundCelebration.matchWon, delay: delay);
     }
   }
 

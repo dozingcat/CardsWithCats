@@ -314,6 +314,13 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: const Duration(milliseconds: 1100))) {
       return;
     }
+    // At the end of the match, only celebrate winning it, and nothing if you lost.
+    if (match.isMatchOver()) {
+      if (match.winningTeam() == 0) {
+        effects.celebrateRound(RoundCelebration.matchWon, delay: const Duration(milliseconds: 1100));
+      }
+      return;
+    }
     var delay = const Duration(milliseconds: 1100);
     for (final p in const [0, 2]) {
       if (round.players[p].bid == 0 && !round.previousTricks.any((t) => t.winner == p)) {
@@ -321,9 +328,6 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
             catImageIndex: p == 0 ? null : widget.catImageIndices[p], delay: delay);
         delay += const Duration(milliseconds: 3000);
       }
-    }
-    if (match.isMatchOver() && match.winningTeam() == 0) {
-      effects.celebrateRound(RoundCelebration.matchWon, delay: delay);
     }
   }
 

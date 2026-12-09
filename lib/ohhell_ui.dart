@@ -300,13 +300,17 @@ class OhHellMatchState extends State<OhHellMatchDisplay> {
     if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: const Duration(milliseconds: 1100))) {
       return;
     }
+    // At the end of the match, only celebrate winning it, and nothing if you lost.
+    if (match.isMatchOver()) {
+      if (match.winningPlayers().contains(0)) {
+        effects.celebrateRound(RoundCelebration.matchWon, delay: const Duration(milliseconds: 1100));
+      }
+      return;
+    }
     const delay = Duration(milliseconds: 1100);
     final tricksTaken = round.previousTricks.where((t) => t.winner == 0).length;
     if (round.players[0].bid == tricksTaken) {
       effects.celebrateRound(RoundCelebration.bidMade, delay: delay);
-    }
-    if (match.isMatchOver() && match.winningPlayers().contains(0)) {
-      effects.celebrateRound(RoundCelebration.matchWon, delay: delay);
     }
   }
 

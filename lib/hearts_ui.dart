@@ -275,15 +275,18 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
     if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: const Duration(milliseconds: 1100))) {
       return;
     }
-    var delay = const Duration(milliseconds: 1100);
+    // At the end of the match, only celebrate winning it, and nothing if you lost.
+    if (match.isMatchOver()) {
+      if (match.winningPlayers().contains(0)) {
+        effects.celebrateRound(RoundCelebration.matchWon, delay: const Duration(milliseconds: 1100));
+      }
+      return;
+    }
+    const delay = Duration(milliseconds: 1100);
     final shooter = (round.rules.moonShooting == MoonShooting.disabled) ? null : moonShooter(round.previousTricks);
     if (shooter != null) {
       effects.celebrateRound(RoundCelebration.moonShot,
           catImageIndex: shooter == 0 ? null : widget.catImageIndices[shooter], delay: delay);
-      delay += const Duration(milliseconds: 3000);
-    }
-    if (match.isMatchOver() && match.winningPlayers().contains(0)) {
-      effects.celebrateRound(RoundCelebration.matchWon, delay: delay);
     }
   }
 
