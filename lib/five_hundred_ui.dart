@@ -369,31 +369,34 @@ class FiveHundredMatchState extends State<FiveHundredMatchDisplay> {
     }
     if (last.card == joker) {
       effects.cardBurst(last.player, CardEffect.rainbow);
-    } else if (isTrumpingIn(last.card, last.lead, fiveHundredTrumpPredicate(round.contract?.trump))) {
+    } else if (isTrumpingIn(last.cards, fiveHundredTrumpPredicate(round.contract?.trump),
+        fiveHundredTrickWinnerIndex, round.contract?.trump)) {
       effects.cardBurst(last.player, CardEffect.trumped);
     }
   }
 
   // A celebration when your team takes every trick, and confetti for winning the
   // match, shown as the end of round dialog appears.
+  // When round end celebrations start, after the last trick is taken.
+  static const _celebrationDelay = Duration(milliseconds: 1100);
+
   void _celebrateIfRoundOver() {
     final effects = Effects.of(context);
     if (effects == null || !round.isOver() || round.isPassedOut()) {
       return;
     }
-    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: const Duration(milliseconds: 1100))) {
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay)) {
       return;
     }
     // At the end of the match, only celebrate winning it, and nothing if you lost.
     if (match.isMatchOver()) {
       if (match.winningTeam() == 0) {
-        effects.celebrateRound(RoundCelebration.matchWon, delay: const Duration(milliseconds: 1100));
+        effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
       }
       return;
     }
-    const delay = Duration(milliseconds: 1100);
     if (round.tricksTakenByTeam()[0] == numTricksPerRound) {
-      effects.celebrateRound(RoundCelebration.slam, delay: delay);
+      effects.celebrateRound(RoundCelebration.slam, delay: _celebrationDelay);
     }
   }
 

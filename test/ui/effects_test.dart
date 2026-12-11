@@ -87,10 +87,17 @@ void main() {
 
     test("isTrumpingIn", () {
       final spades = trumpSuitPredicate(Suit.spades);
-      expect(isTrumpingIn(c("2S"), c("AH"), spades), true);
-      expect(isTrumpingIn(c("2S"), c("AS"), spades), false);
-      expect(isTrumpingIn(c("2H"), c("AH"), spades), false);
-      expect(isTrumpingIn(c("2S"), c("AH"), null), false);
+      bool trumpingIn(String cards, {bool noTrump = false}) => isTrumpingIn([for (final s in cards.split(" ")) c(s)],
+          noTrump ? null : spades, defaultTrickWinnerIndex, noTrump ? null : Suit.spades);
+      expect(trumpingIn("AH 2S"), true);
+      expect(trumpingIn("AS 2S"), false);
+      expect(trumpingIn("AH 2H"), false);
+      expect(trumpingIn("AH 2S", noTrump: true), false);
+      expect(trumpingIn("AH"), false);
+      // Only trumps that beat the trumps already played.
+      expect(trumpingIn("AH 5S"), true);
+      expect(trumpingIn("AH 5S 3S"), false);
+      expect(trumpingIn("AH 5S 3S 7S"), true);
     });
   });
 

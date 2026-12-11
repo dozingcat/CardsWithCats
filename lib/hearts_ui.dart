@@ -267,26 +267,28 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
 
   // Celebrations for shooting the moon and winning the match, shown as the
   // end of round dialog appears.
+  // When round end celebrations start, after the last trick is taken.
+  static const _celebrationDelay = Duration(milliseconds: 1100);
+
   void _celebrateIfRoundOver() {
     final effects = Effects.of(context);
     if (effects == null || !round.isOver()) {
       return;
     }
-    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: const Duration(milliseconds: 1100))) {
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay)) {
       return;
     }
     // At the end of the match, only celebrate winning it, and nothing if you lost.
     if (match.isMatchOver()) {
       if (match.winningPlayers().contains(0)) {
-        effects.celebrateRound(RoundCelebration.matchWon, delay: const Duration(milliseconds: 1100));
+        effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
       }
       return;
     }
-    const delay = Duration(milliseconds: 1100);
     final shooter = (round.rules.moonShooting == MoonShooting.disabled) ? null : moonShooter(round.previousTricks);
     if (shooter != null) {
       effects.celebrateRound(RoundCelebration.moonShot,
-          catImageIndex: shooter == 0 ? null : widget.catImageIndices[shooter], delay: delay);
+          catImageIndex: shooter == 0 ? null : widget.catImageIndices[shooter], delay: _celebrationDelay);
     }
   }
 

@@ -378,24 +378,47 @@ class EffectsOverlay extends StatelessWidget {
   }
 }
 
-// Returns the most recently played trick card, the player who played it, and
-// the card that was led to the trick, or null if no cards have been played.
-({C card, int player, C lead})? lastTrickCard<C extends PlayingCard>(
+// Returns the most recently played trick card, the player who played it, the
+// card that was led to the trick, and the trick's cards up to and including
+// it, or null if no cards have been played.
+({C card, int player, C lead, List<C> cards})? lastTrickCard<C extends PlayingCard>(
     TrickInProgress<C> currentTrick, List<Trick<C>> previousTricks, int numPlayers) {
   if (currentTrick.cards.isNotEmpty) {
     final cards = currentTrick.cards;
-    return (card: cards.last, player: (currentTrick.leader + cards.length - 1) % numPlayers, lead: cards.first);
+    return (
+      card: cards.last,
+      player: (currentTrick.leader + cards.length - 1) % numPlayers,
+      lead: cards.first,
+      cards: cards,
+    );
   }
   if (previousTricks.isNotEmpty) {
     final trick = previousTricks.last;
-    return (card: trick.cards.last, player: (trick.leader + trick.cards.length - 1) % numPlayers, lead: trick.cards.first);
+    final cards = trick.cards;
+    return (
+      card: cards.last,
+      player: (trick.leader + cards.length - 1) % numPlayers,
+      lead: cards.first,
+      cards: cards,
+    );
   }
   return null;
 }
 
-// Whether `card` trumped a trick whose lead wasn't a trump.
-bool isTrumpingIn(PlayingCard card, PlayingCard lead, bool Function(PlayingCard)? isTrump) {
-  return isTrump != null && isTrump(card) && !isTrump(lead);
+// Whether the last of `trickCards` trumped a trick whose lead wasn't a trump,
+// and is winning it so far: a trump lower than one already played doesn't
+// count. `winnerIndex` is the game's trick winner function.
+bool isTrumpingIn(
+  List<PlayingCard> trickCards,
+  bool Function(PlayingCard)? isTrump,
+  int Function(List<PlayingCard> cards, {Suit? trump}) winnerIndex,
+  Suit? trump,
+) {
+  return isTrump != null &&
+      trickCards.length > 1 &&
+      isTrump(trickCards.last) &&
+      !isTrump(trickCards.first) &&
+      winnerIndex(trickCards, trump: trump) == trickCards.length - 1;
 }
 
 // A big title that pops in, wobbles a bit, and fades out.

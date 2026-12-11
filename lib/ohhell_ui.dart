@@ -285,32 +285,35 @@ class OhHellMatchState extends State<OhHellMatchDisplay> {
     if (last != null && (effects?.burstForcedCardEffect(last.player) ?? false)) {
       return;
     }
-    if (effects != null && last != null && isTrumpingIn(last.card, last.lead, trumpSuitPredicate(round.trumpSuit))) {
+    if (effects != null && last != null && 
+        isTrumpingIn(last.cards, trumpSuitPredicate(round.trumpSuit), defaultTrickWinnerIndex, round.trumpSuit)) {
       effects.cardBurst(last.player, CardEffect.trumped);
     }
   }
 
   // Sparkles when you make your bid, and confetti for winning the match,
   // shown as the end of round dialog appears.
+  // When round end celebrations start, after the last trick is taken.
+  static const _celebrationDelay = Duration(milliseconds: 1100);
+
   void _celebrateIfRoundOver() {
     final effects = Effects.of(context);
     if (effects == null || !round.isOver()) {
       return;
     }
-    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: const Duration(milliseconds: 1100))) {
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay)) {
       return;
     }
     // At the end of the match, only celebrate winning it, and nothing if you lost.
     if (match.isMatchOver()) {
       if (match.winningPlayers().contains(0)) {
-        effects.celebrateRound(RoundCelebration.matchWon, delay: const Duration(milliseconds: 1100));
+        effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
       }
       return;
     }
-    const delay = Duration(milliseconds: 1100);
     final tricksTaken = round.previousTricks.where((t) => t.winner == 0).length;
     if (round.players[0].bid == tricksTaken) {
-      effects.celebrateRound(RoundCelebration.bidMade, delay: delay);
+      effects.celebrateRound(RoundCelebration.bidMade, delay: _celebrationDelay);
     }
   }
 

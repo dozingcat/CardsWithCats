@@ -186,7 +186,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 50));
       final last = lastTrickCard(round.currentTrick, round.previousTricks, numPlayers);
       final nowPlayed = round.previousTricks.length * 4 + round.currentTrick.cards.length;
-      if (nowPlayed != numPlayed && last != null && (last.card == joker || isTrumpingIn(last.card, last.lead, isTrump))) {
+      if (nowPlayed != numPlayed && last != null && (last.card == joker || isTrumpingIn(last.cards, isTrump, rookTrickWinnerIndex, choice.trump))) {
         expectedCardEffects++;
       }
       sawCardEffect = sawCardEffect || find.byType(ParticleField).evaluate().isNotEmpty;

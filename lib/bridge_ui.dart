@@ -549,34 +549,37 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
     if (last != null && (effects?.burstForcedCardEffect(_displayIndexForPlayer(last.player)) ?? false)) {
       return;
     }
-    if (effects != null && last != null && isTrumpingIn(last.card, last.lead, trumpSuitPredicate(round.trumpSuit()))) {
+    if (effects != null && last != null && 
+        isTrumpingIn(last.cards, trumpSuitPredicate(round.trumpSuit()), defaultTrickWinnerIndex, round.trumpSuit())) {
       effects.cardBurst(_displayIndexForPlayer(last.player), CardEffect.trumped);
     }
   }
 
   // Fireworks when your side makes a slam, and confetti for winning the
   // match, shown as the end of round dialog appears.
+  // When round end celebrations start, after the last trick is taken.
+  static const _celebrationDelay = Duration(milliseconds: 1100);
+
   void _celebrateIfRoundOver() {
     final effects = Effects.of(context);
     final contract = round.contract;
     if (effects == null || !round.isOver() || contract == null) {
       return;
     }
-    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: const Duration(milliseconds: 1100))) {
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay)) {
       return;
     }
     // At the end of the match, only celebrate winning it, and nothing if you lost.
     if (match.isMatchOver()) {
       if (match.winningTeam() == 0) {
-        effects.celebrateRound(RoundCelebration.matchWon, delay: const Duration(milliseconds: 1100));
+        effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
       }
       return;
     }
-    const delay = Duration(milliseconds: 1100);
     final madeContract = round.numTricksWonByDeclarer() >= contract.bid.numTricksRequired;
     if (contract.declarer % 2 == 0 && madeContract && (contract.bid.isSlam || contract.bid.isGrandSlam)) {
       effects.celebrateRound(contract.bid.isGrandSlam ? RoundCelebration.grandSlam : RoundCelebration.slam,
-          delay: delay);
+          delay: _celebrationDelay);
     }
   }
 

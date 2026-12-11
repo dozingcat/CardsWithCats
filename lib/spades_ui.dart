@@ -299,29 +299,34 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     if (last != null && (effects?.burstForcedCardEffect(last.player) ?? false)) {
       return;
     }
-    if (effects != null && last != null && isTrumpingIn(last.card, last.lead, trumpSuitPredicate(Suit.spades))) {
+    if (effects != null && last != null && 
+        isTrumpingIn(last.cards, trumpSuitPredicate(Suit.spades), defaultTrickWinnerIndex, Suit.spades)) {
       effects.cardBurst(last.player, CardEffect.trumped);
     }
   }
 
   // Celebrations for making nil and winning the match, shown as the end of
   // round dialog appears.
+  // When round end celebrations start, after the last trick is taken.
+  static const _celebrationDelay = Duration(milliseconds: 1100);
+
   void _celebrateIfRoundOver() {
     final effects = Effects.of(context);
     if (effects == null || !round.isOver()) {
       return;
     }
-    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: const Duration(milliseconds: 1100))) {
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay)) {
       return;
     }
     // At the end of the match, only celebrate winning it, and nothing if you lost.
     if (match.isMatchOver()) {
       if (match.winningTeam() == 0) {
-        effects.celebrateRound(RoundCelebration.matchWon, delay: const Duration(milliseconds: 1100));
+        effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
       }
       return;
     }
-    var delay = const Duration(milliseconds: 1100);
+    // You and your partner can both make nil, so they're shown in turn.
+    var delay = _celebrationDelay;
     for (final p in const [0, 2]) {
       if (round.players[p].bid == 0 && !round.previousTricks.any((t) => t.winner == p)) {
         effects.celebrateRound(RoundCelebration.nilMade,
