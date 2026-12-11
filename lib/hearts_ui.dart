@@ -10,6 +10,9 @@ import 'package:flutter/material.dart';
 import 'cards/round.dart';
 import 'card_images.dart';
 import 'common_ui.dart';
+import 'effects/deal_animation.dart';
+import 'effects/effects.dart';
+import 'effects/pass_animation.dart';
 import 'cards/card.dart';
 import 'cards/rollout.dart';
 import 'hearts/hearts.dart';
@@ -77,6 +80,8 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
   var aiMode = AiMode.humanPlayer0;
   late HeartsMatch match;
   List<SuitedCard> selectedCardsToPass = [];
+  // Set while showing the passed cards moving between players.
+  PassedCardsInfo? passAnimationInfo;
   // Shared with the cat images, which can be petted.
   PlayerMoodController get playerMoods => widget.moodController;
   bool showScoreOverlay = false;
@@ -123,6 +128,7 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
         match = widget.createMatchFn();
       }
       selectedCardsToPass = [];
+      passAnimationInfo = null;
     });
     widget.saveMatchFn(match);
   }
@@ -132,7 +138,7 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
       return;
     }
     if (round.currentPlayerIndex() != 0 && round.status == HeartsRoundStatus.playing) {
-      _computeAiPlay(minDelayMillis: 500);
+      _computeAiPlay(minDelayMillis: 750 + _cardEffectPauseMillis());
     }
   }
 
@@ -235,7 +241,63 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
     }
   }
 
+  // Particles for notable cards: the Q♠, the J♦, and the first heart.
+  // Extra time before an AI player plays, so a card effect isn't covered up
+  // by the next card.
+  int _cardEffectPauseMillis() => Effects.of(context)?.cardEffectPauseMillis ?? 0;
+
+  void _showEffectsForLastTrickCard() {
+    final effects = Effects.of(context);
+    final last = lastTrickCard(round.currentTrick, round.previousTricks, round.rules.numPlayers);
+    if (last != null && (effects?.burstForcedCardEffect(last.player) ?? false)) {
+      return;
+    }
+    if (effects == null || last == null) {
+      return;
+    }
+    final card = last.card;
+    if (card == queenOfSpades) {
+      effects.cardBurst(last.player, CardEffect.ominous);
+    } else if (round.rules.jdMinus10 && card == jackOfDiamonds) {
+      effects.cardBurst(last.player, CardEffect.gold);
+    } else if (card.suit == Suit.hearts) {
+      final heartsPlayed = [...round.previousTricks.expand((t) => t.cards), ...round.currentTrick.cards]
+          .where((c) => c.suit == Suit.hearts).length;
+      if (heartsPlayed == 1) {
+        effects.cardBurst(last.player, CardEffect.hearts);
+      }
+    }
+  }
+
+  // Celebrations for shooting the moon and winning the match, shown as the
+  // end of round dialog appears.
+  // When round end celebrations start, after the last trick is taken.
+  static const _celebrationDelay = Duration(milliseconds: 1100);
+
+  void _celebrateIfRoundOver() {
+    final effects = Effects.of(context);
+    if (effects == null || !round.isOver()) {
+      return;
+    }
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay)) {
+      return;
+    }
+    // At the end of the match, only celebrate winning it, and nothing if you lost.
+    if (match.isMatchOver()) {
+      if (match.winningPlayers().contains(0)) {
+        effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
+      }
+      return;
+    }
+    final shooter = (round.rules.moonShooting == MoonShooting.disabled) ? null : moonShooter(round.previousTricks);
+    if (shooter != null) {
+      effects.celebrateRound(RoundCelebration.moonShot,
+          catImageIndex: shooter == 0 ? null : widget.catImageIndices[shooter], delay: _celebrationDelay);
+    }
+  }
+
   void _trickCardAnimationFinished() {
+    _showEffectsForLastTrickCard();
     if (!round.isOver() && round.currentTrick.cards.isNotEmpty) {
       setState(() {
         animationMode = AnimationMode.none;
@@ -247,6 +309,7 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
       });
       _updateMoodsAfterTrick();
       _playSoundsForMoods();
+      _celebrateIfRoundOver();
     }
   }
 
@@ -271,6 +334,8 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
 
   void _passCards() {
     if (round.passDirection != 0) {
+      final handBeforePass = List.of(round.players[0].hand);
+      final passedCards = List.of(selectedCardsToPass);
       setState(() {
         for (int i = 0; i < round.rules.numPlayers; i++) {
           round.setPassedCardsForPlayer(0, selectedCardsToPass);
@@ -286,7 +351,32 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
         }
         round.passCards();
       });
+      if (Effects.of(context) != null) {
+        // The AI players wait until the animation is done.
+        setState(() {
+          passAnimationInfo = PassedCardsInfo(
+            handBeforePass: handBeforePass,
+            passedCards: passedCards,
+            handAfterPass: List.of(round.players[0].hand),
+            receivedCards: List.of(round.players[0].receivedCards),
+            numPlayers: round.rules.numPlayers,
+            passDirection: round.passDirection,
+            numCardsPassed: round.rules.numPassedCards,
+          );
+        });
+        return;
+      }
     }
+    _scheduleAiPlayIfNeeded();
+  }
+
+  void _passAnimationFinished() {
+    if (passAnimationInfo == null) {
+      return;
+    }
+    setState(() {
+      passAnimationInfo = null;
+    });
     _scheduleAiPlayIfNeeded();
   }
 
@@ -317,6 +407,7 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
     _updateStatsIfMatchOrRoundOver();
     _updateMoodsAfterTrick();
     _playSoundsForMoods();
+    _celebrateIfRoundOver();
   }
 
   bool _shouldIgnoreCardClick() {
@@ -398,6 +489,19 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
       );
       */
       return const SizedBox();
+    }
+    final passInfo = passAnimationInfo;
+    if (passInfo != null) {
+      return PassCardsAnimation(
+        layout: layout,
+        info: passInfo,
+        handOrdering: handDisplayOrder,
+        cardBackgroundColors: cardBackgrounds(),
+        dimmedCardsAfterPass: round.currentPlayerIndex() == 0
+            ? round.players[0].hand.toSet().difference(round.legalPlaysForCurrentPlayer().toSet())
+            : round.players[0].hand.toSet(),
+        onFinished: _passAnimationFinished,
+      );
     }
     List<PlayerHandParams> handParams = [];
     // Always show human player's hand.
@@ -530,7 +634,16 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
   Widget build(BuildContext context) {
     final layout = computeLayout(context, cardImageSet: widget.cardImageSet);
 
-    return Stack(
+    return DealingTransition(
+      layout: layout,
+      roundId: round,
+      isNewRound: round.previousTricks.isEmpty && round.currentTrick.cards.isEmpty,
+      numPlayers: round.rules.numPlayers,
+      cardsPerPlayer: round.players[0].hand.length,
+      humanCards: round.players[0].hand,
+      handOrdering: handDisplayOrder,
+      cardBackgroundColors: cardBackgrounds(),
+      child: Stack(
       children: <Widget>[
         _playerCards(layout),
         _trickCards(layout),
@@ -567,7 +680,7 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
         ),
         // Text("${match.scores} ${round.status} ${_shouldShowPassDialog()}"),
       ],
-    );
+    ));
   }
 }
 
@@ -689,6 +802,15 @@ class EndOfRoundDialog extends StatelessWidget {
           ...points.map((p) => _paddingAll(cellPad, pointsCell(p.toString())))
         ]);
 
+    // Points that count up from `from` when the dialog appears.
+    TableRow countingRow(String title, List<int> points, List<int> from, Duration delay) => TableRow(children: [
+          _paddingAll(cellPad, headerCell(title)),
+          for (int i = 0; i < points.length; i++)
+            _paddingAll(cellPad, _paddingAll(cellPad, CountingText(
+                value: points[i], from: from[i], delay: delay,
+                textAlign: TextAlign.right, style: const TextStyle(fontSize: pointsFontSize))))
+        ]);
+
     String matchOverMessage() {
       final p = match.winningPlayers();
       if (p.contains(0)) {
@@ -710,6 +832,7 @@ class EndOfRoundDialog extends StatelessWidget {
       );
     }
 
+    const countingDelay = Duration(milliseconds: 600);
     final round = match.currentRound;
     final shooter = (round.rules.moonShooting == MoonShooting.disabled) ? null : moonShooter(round.previousTricks);
 
@@ -750,8 +873,8 @@ class EndOfRoundDialog extends StatelessWidget {
                         _paddingAll(cellPad, catImageCell(catImageIndices[3])),
                       ]),
                       pointsRow("Previous", match.currentRound.initialScores),
-                      pointsRow("Round score", scores),
-                      pointsRow("Total score", match.scores),
+                      countingRow("Round score", scores, List.filled(scores.length, 0), countingDelay),
+                      countingRow("Total score", match.scores, match.currentRound.initialScores, countingDelay * 2.5),
                     ],
                   )),
               if (match.isMatchOver())

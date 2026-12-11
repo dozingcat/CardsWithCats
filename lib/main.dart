@@ -7,6 +7,7 @@ import 'package:cards_with_cats/soundeffects.dart';
 import 'package:cards_with_cats/stats/stats_json.dart';
 import 'package:cards_with_cats/stats/stats_store.dart';
 import 'package:cards_with_cats/stats_dialog.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_markdown_plus/flutter_markdown_plus.dart';
@@ -28,6 +29,8 @@ import 'five_hundred_ui.dart';
 import 'spades/spades.dart';
 
 import 'common_ui.dart';
+import 'effects/debug_panel.dart';
+import 'effects/effects.dart';
 import 'card_images.dart';
 import 'hearts_ui.dart';
 import 'spades_ui.dart';
@@ -50,7 +53,7 @@ class MyApp extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      // debugShowCheckedModeBanner: false,
+      debugShowCheckedModeBanner: false,
       title: appTitle,
       theme: ThemeData(
         primarySwatch: Colors.blue,
@@ -104,6 +107,8 @@ class _MyHomePageState extends State<MyHomePage> {
   final soundPlayer = SoundEffectPlayer();
   // Shared by the game displays and the cat images.
   final moodController = PlayerMoodController();
+  // Particles and celebrations drawn above the game.
+  final effectsController = EffectsController();
   bool useTintedTrumpCards = false;
   bool claimTricksEnabled = false;
   bool useTintedHeartsPointCards = false;
@@ -120,6 +125,7 @@ class _MyHomePageState extends State<MyHomePage> {
     super.initState();
     catIndices = randomizedCatImageIndices(rng);
     soundPlayer.init();
+    effectsController.onSound = soundPlayer.playEffectSound;
     cardImageSettings.addListener(_cardImageSettingsChanged);
     _readPreferences();
 
@@ -130,6 +136,7 @@ class _MyHomePageState extends State<MyHomePage> {
   void dispose() {
     cardImageSettings.dispose();
     moodController.dispose();
+    effectsController.dispose();
     super.dispose();
   }
 
@@ -160,6 +167,7 @@ class _MyHomePageState extends State<MyHomePage> {
       }
 
       soundPlayer.enabled = preferences.getBool("soundEnabled") ?? true;
+      effectsController.enabled = preferences.getBool("visualEffectsEnabled") ?? true;
       useTintedTrumpCards = preferences.getBool("tintedTrumpCards") ?? true;
       claimTricksEnabled = preferences.getBool("claimTricksEnabled") ?? true;
       useTintedHeartsPointCards = preferences.getBool("tintedHeartsPointCards") ?? true;
@@ -260,6 +268,13 @@ class _MyHomePageState extends State<MyHomePage> {
     });
     preferences.setBool("soundEnabled", enabled);
     soundPlayer.playMadSound();
+  }
+
+  void setVisualEffectsEnabled(bool enabled) {
+    setState(() {
+      effectsController.enabled = enabled;
+    });
+    preferences.setBool("visualEffectsEnabled", enabled);
   }
 
   void _petCat(int playerIndex) {
@@ -533,6 +548,7 @@ class _MyHomePageState extends State<MyHomePage> {
       dialogMode = DialogMode.none;
       matchType = GameType.hearts;
       moodController.clear();
+      effectsController.clear();
     });
   }
 
@@ -545,6 +561,7 @@ class _MyHomePageState extends State<MyHomePage> {
       dialogMode = DialogMode.none;
       matchType = GameType.spades;
       moodController.clear();
+      effectsController.clear();
     });
   }
 
@@ -557,6 +574,7 @@ class _MyHomePageState extends State<MyHomePage> {
       dialogMode = DialogMode.none;
       matchType = GameType.ohHell;
       moodController.clear();
+      effectsController.clear();
     });
   }
 
@@ -569,6 +587,7 @@ class _MyHomePageState extends State<MyHomePage> {
       dialogMode = DialogMode.none;
       matchType = GameType.bridge;
       moodController.clear();
+      effectsController.clear();
     });
   }
 
@@ -581,6 +600,7 @@ class _MyHomePageState extends State<MyHomePage> {
       dialogMode = DialogMode.none;
       matchType = GameType.rook;
       moodController.clear();
+      effectsController.clear();
     });
   }
 
@@ -593,6 +613,7 @@ class _MyHomePageState extends State<MyHomePage> {
       dialogMode = DialogMode.none;
       matchType = GameType.fiveHundred;
       moodController.clear();
+      effectsController.clear();
     });
   }
 
@@ -857,6 +878,14 @@ class _MyHomePageState extends State<MyHomePage> {
                               value: soundPlayer.enabled,
                               onChanged: (bool? checked) {
                                 setSoundEnabled(checked == true);
+                              },
+                            ),
+                            CheckboxListTile(
+                              dense: true,
+                              title: const Text("Animations and effects", style: labelStyle),
+                              value: effectsController.enabled,
+                              onChanged: (bool? checked) {
+                                setVisualEffectsEnabled(checked == true);
                               },
                             ),
                             CheckboxListTile(
@@ -1149,7 +1178,10 @@ class _MyHomePageState extends State<MyHomePage> {
     return Scaffold(
       body: Stack(children: [
         Container(color: gameBackgroundColor),
-        Padding(padding: layout.padding, child: Stack(children: [
+        Padding(padding: layout.padding, child: Effects(
+            controller: effectsController,
+            enabled: effectsController.enabled,
+            child: Stack(children: [
           // Text(layout.displaySize.shortestSide.toString()),
           _gameTable(layout),
           // The bridge display draws its own player images so that it can
@@ -1261,6 +1293,7 @@ class _MyHomePageState extends State<MyHomePage> {
           // Above the game display so that the bubbles are drawn over its
           // dialogs. Bridge draws its own, for the same reason as the images.
           if (matchType != GameType.bridge) PlayerMoods(layout: layout, moods: moodController),
+          EffectsOverlay(layout: layout, controller: effectsController),
           if (dialogMode == DialogMode.mainMenu) _mainMenuDialog(context, layout),
           if (dialogMode == DialogMode.preferences) _preferencesDialog(context, layout),
           if (dialogMode == DialogMode.startMatch) NewGameDialog(
@@ -1275,10 +1308,13 @@ class _MyHomePageState extends State<MyHomePage> {
               initialGameType: matchType,
           ),
           if (dialogMode == DialogMode.none) _menuIcon(layout),
+          // For looking at effects in detail; not shown in release builds.
+          if (kDebugMode && dialogMode == DialogMode.none)
+            Positioned(top: 8, right: 8, child: EffectsDebugPanel(controller: effectsController, catImageIndices: catIndices, soundPlayer: soundPlayer)),
 
           if (runningTimingTestAnimation) timingTestAnimation(),
           if (showingAnimationSpeedWarningDialog) animationSpeedWarningDialog(layout.displaySize),
-        ])),
+        ]))),
       ]));
   }
 }

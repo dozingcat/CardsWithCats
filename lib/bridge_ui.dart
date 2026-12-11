@@ -12,6 +12,8 @@ import 'cards/round.dart';
 import 'cards/trick.dart';
 import 'card_images.dart';
 import 'common_ui.dart';
+import 'effects/deal_animation.dart';
+import 'effects/effects.dart';
 import 'cards/card.dart';
 import 'cards/rollout.dart';
 import 'bridge/bridge.dart';
@@ -295,7 +297,7 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
       // printd("Round done, scores: ${round.pointsTaken().map((p) => p.totalRoundPoints)}");
     } else if (round.status == BridgeRoundStatus.playing &&
         !_isCurrentPlayerControlledByHuman()) {
-      _computeAiPlay(minDelayMillis: 750);
+      _computeAiPlay(minDelayMillis: 750 + _cardEffectPauseMillis());
     }
   }
 
@@ -540,7 +542,53 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
     return handOrderingDescendingInSuitOrder(suitOrder);
   }
 
+  // Sparks when a trump is played on a trick led with another suit.
+  // Extra time before an AI player plays, so a card effect isn't covered up
+  // by the next card.
+  int _cardEffectPauseMillis() => Effects.of(context)?.cardEffectPauseMillis ?? 0;
+
+  void _showEffectsForLastTrickCard() {
+    final effects = Effects.of(context);
+    final last = lastTrickCard(round.currentTrick, round.previousTricks, 4);
+    if (last != null && (effects?.burstForcedCardEffect(_displayIndexForPlayer(last.player)) ?? false)) {
+      return;
+    }
+    if (effects != null && last != null && 
+        isTrumpingIn(last.cards, trumpSuitPredicate(round.trumpSuit()), defaultTrickWinnerIndex, round.trumpSuit())) {
+      effects.cardBurst(_displayIndexForPlayer(last.player), CardEffect.trumped);
+    }
+  }
+
+  // Fireworks when your side makes a slam, and confetti for winning the
+  // match, shown as the end of round dialog appears.
+  // When round end celebrations start, after the last trick is taken.
+  static const _celebrationDelay = Duration(milliseconds: 1100);
+
+  void _celebrateIfRoundOver() {
+    final effects = Effects.of(context);
+    final contract = round.contract;
+    if (effects == null || !round.isOver() || contract == null) {
+      return;
+    }
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay)) {
+      return;
+    }
+    // At the end of the match, only celebrate winning it, and nothing if you lost.
+    if (match.isMatchOver()) {
+      if (match.winningTeam() == 0) {
+        effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
+      }
+      return;
+    }
+    final madeContract = round.numTricksWonByDeclarer() >= contract.bid.numTricksRequired;
+    if (contract.declarer % 2 == 0 && madeContract && (contract.bid.isSlam || contract.bid.isGrandSlam)) {
+      effects.celebrateRound(contract.bid.isGrandSlam ? RoundCelebration.grandSlam : RoundCelebration.slam,
+          delay: _celebrationDelay);
+    }
+  }
+
   void _trickCardAnimationFinished() {
+    _showEffectsForLastTrickCard();
     if (!round.isOver() && round.currentTrick.cards.isNotEmpty) {
       setState(() {
         animationMode = AnimationMode.none;
@@ -552,6 +600,7 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
         _updateMoodsAfterTrick();
         _playSoundsForMoods();
       });
+      _celebrateIfRoundOver();
     }
   }
 
@@ -580,6 +629,7 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
     widget.saveMatchFn(match);
     _updateMoodsAfterTrick();
     _playSoundsForMoods();
+    _celebrateIfRoundOver();
     // Safety net only: the replay normally started at the round's
     // beginning and must not be restarted if it's running or done.
     if (!duplicateRound.isOver() && _runningDuplicate == null) {
@@ -930,6 +980,17 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
             playerIndex: _displayIndexForPlayer(i),
             catImageIndex: widget.catImageIndices[i],
             onTap: () => _petCat(i))),
+        // The avatars stay visible while the cards are dealt.
+        DealingTransition(
+          layout: layout,
+          roundId: round,
+          isNewRound: round.status == BridgeRoundStatus.bidding,
+          numPlayers: 4,
+          cardsPerPlayer: round.players[0].hand.length,
+          firstPlayer: (round.dealer + 1) % 4,
+          humanCards: round.players[0].hand,
+          handOrdering: _handDisplayOrder(),
+          child: Stack(children: [
         if (!showAllHands && !_shouldShowEndOfRoundDialog()) _playerCards(layout),
         if (showAllHands && !_shouldShowEndOfRoundDialog()) allHandsForDebugging(layout),
         if (_shouldShowEndOfRoundDialog()) allHandsForPostRound(layout),
@@ -975,6 +1036,7 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
         ),
         if (_shouldShowScoreOverlay()) _scoreOverlay(),
         if (_shouldShowScoreOverlayToggle()) _scoreOverlayButton(layout),
+        ])),
       ],
     );
   }

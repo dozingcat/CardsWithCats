@@ -10,6 +10,8 @@ import 'package:flutter/material.dart';
 import 'cards/round.dart';
 import 'card_images.dart';
 import 'common_ui.dart';
+import 'effects/deal_animation.dart';
+import 'effects/effects.dart';
 import 'cards/card.dart';
 import 'cards/rollout.dart';
 import 'ohhell/ohhell.dart';
@@ -186,7 +188,7 @@ class OhHellMatchState extends State<OhHellMatchDisplay> {
     if (round.isOver()) {
       printd("Round done, scores: ${round.pointsTaken().map((p) => p.totalRoundPoints)}");
     } else if (round.currentPlayerIndex() != 0 && round.status == OhHellRoundStatus.playing) {
-      _computeAiPlay(minDelayMillis: 750);
+      _computeAiPlay(minDelayMillis: 750 + _cardEffectPauseMillis());
     }
   }
 
@@ -276,7 +278,51 @@ class OhHellMatchState extends State<OhHellMatchDisplay> {
     }
   }
 
+  // Sparks when a trump is played on a trick led with another suit.
+  // Extra time before an AI player plays, so a card effect isn't covered up
+  // by the next card.
+  int _cardEffectPauseMillis() => Effects.of(context)?.cardEffectPauseMillis ?? 0;
+
+  void _showEffectsForLastTrickCard() {
+    final effects = Effects.of(context);
+    final last = lastTrickCard(round.currentTrick, round.previousTricks, round.rules.numPlayers);
+    if (last != null && (effects?.burstForcedCardEffect(last.player) ?? false)) {
+      return;
+    }
+    if (effects != null && last != null && 
+        isTrumpingIn(last.cards, trumpSuitPredicate(round.trumpSuit), defaultTrickWinnerIndex, round.trumpSuit)) {
+      effects.cardBurst(last.player, CardEffect.trumped);
+    }
+  }
+
+  // Sparkles when you make your bid, and confetti for winning the match,
+  // shown as the end of round dialog appears.
+  // When round end celebrations start, after the last trick is taken.
+  static const _celebrationDelay = Duration(milliseconds: 1100);
+
+  void _celebrateIfRoundOver() {
+    final effects = Effects.of(context);
+    if (effects == null || !round.isOver()) {
+      return;
+    }
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay)) {
+      return;
+    }
+    // At the end of the match, only celebrate winning it, and nothing if you lost.
+    if (match.isMatchOver()) {
+      if (match.winningPlayers().contains(0)) {
+        effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
+      }
+      return;
+    }
+    final tricksTaken = round.previousTricks.where((t) => t.winner == 0).length;
+    if (round.players[0].bid == tricksTaken) {
+      effects.celebrateRound(RoundCelebration.bidMade, delay: _celebrationDelay);
+    }
+  }
+
   void _trickCardAnimationFinished() {
+    _showEffectsForLastTrickCard();
     if (!round.isOver() && round.currentTrick.cards.isNotEmpty) {
       setState(() {
         animationMode = AnimationMode.none;
@@ -288,6 +334,7 @@ class OhHellMatchState extends State<OhHellMatchDisplay> {
         _updateMoodsAfterTrick();
         _playSoundsForMoods();
       });
+      _celebrateIfRoundOver();
     }
   }
 
@@ -307,6 +354,7 @@ class OhHellMatchState extends State<OhHellMatchDisplay> {
     _updateStatsIfMatchOrRoundOver();
     _updateMoodsAfterTrick();
     _playSoundsForMoods();
+    _celebrateIfRoundOver();
   }
 
   void _trickToWinnerAnimationFinished() {
@@ -521,7 +569,17 @@ class OhHellMatchState extends State<OhHellMatchDisplay> {
   Widget build(BuildContext context) {
     final layout = computeLayout(context, cardImageSet: widget.cardImageSet);
 
-    return Stack(
+    return DealingTransition(
+      layout: layout,
+      roundId: round,
+      isNewRound: round.previousTricks.isEmpty && round.currentTrick.cards.isEmpty,
+      numPlayers: round.rules.numPlayers,
+      cardsPerPlayer: round.players[0].hand.length,
+      firstPlayer: (round.dealer + 1) % round.rules.numPlayers,
+      humanCards: round.players[0].hand,
+      handOrdering: _handDisplayOrdering(),
+      isTrump: widget.tintTrumpCards ? trumpSuitPredicate(round.trumpSuit) : null,
+      child: Stack(
       children: <Widget>[
         _playerCards(layout),
         _trickCards(layout),
@@ -549,7 +607,7 @@ class OhHellMatchState extends State<OhHellMatchDisplay> {
         if (shouldShowScoreOverlayToggle()) scoreOverlayButton(),
         // Text("${round.dealer.toString()} ${round.status}, ${round.players.map((p) => p.bid).toList()} ${_isWaitingForHumanBid()} ${match.scores}"),
       ],
-    );
+    ));
   }
 }
 
@@ -748,6 +806,16 @@ class EndOfRoundDialog extends StatelessWidget {
       ...points.map((p) => paddingAll(cellPad, pointsCell(p.toString())))
     ]);
 
+    // Points that count up from `from` when the dialog appears.
+    const countingDelay = Duration(milliseconds: 600);
+    TableRow countingRow(String title, List<int> points, List<int> from, Duration delay) => TableRow(children: [
+      paddingAll(cellPad, headerCell(title)),
+      for (int i = 0; i < points.length; i++)
+        paddingAll(cellPad, paddingAll(cellPad, CountingText(
+            value: points[i], from: from[i], delay: delay,
+            textAlign: TextAlign.right, style: const TextStyle(fontSize: pointsFontSize))))
+    ]);
+
     String matchOverMessage() {
       final p = match.winningPlayers();
       if (p.contains(0)) {
@@ -791,8 +859,8 @@ class EndOfRoundDialog extends StatelessWidget {
                         paddingAll(cellPad, catImageCell(catImageIndices[3])),
                       ]),
                       pointsRow("Previous", match.currentRound.initialScores),
-                      pointsRow("Round score", scores),
-                      pointsRow("Total score", match.scores),
+                      countingRow("Round score", scores, List.filled(scores.length, 0), countingDelay),
+                      countingRow("Total score", match.scores, match.currentRound.initialScores, countingDelay * 2.5),
                     ],
                   )),
               if (match.isMatchOver())

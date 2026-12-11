@@ -4,6 +4,8 @@ import 'dart:math';
 import 'package:cards_with_cats/cards/card.dart';
 import 'package:cards_with_cats/common.dart';
 import 'package:cards_with_cats/common_ui.dart';
+import 'package:cards_with_cats/effects/deal_animation.dart';
+import 'package:cards_with_cats/effects/effects.dart';
 import 'package:cards_with_cats/rook/rook.dart';
 import 'package:cards_with_cats/rook/rook_ai.dart';
 import 'package:cards_with_cats/rook/rook_stats.dart';
@@ -32,7 +34,7 @@ Future<void> tapHandCard(WidgetTester tester, PlayingCard card) async {
 // Shows a RookMatchDisplay where the human player bids first. Returns a
 // function that gets the current match, which is replaced when a new match
 // starts.
-Future<RookMatch Function()> pumpRookMatch(WidgetTester tester, Random rng, RookAiFunctions aiFunctions, {StatsStore? statsStore, bool tintPointCards = false, PlayerMoodController? moods}) async {
+Future<RookMatch Function()> pumpRookMatch(WidgetTester tester, Random rng, RookAiFunctions aiFunctions, {StatsStore? statsStore, bool tintPointCards = false, PlayerMoodController? moods, EffectsController? effects}) async {
   tester.view.physicalSize = const Size(1000, 750);
   tester.view.devicePixelRatio = 1.0;
   addTearDown(tester.view.reset);
@@ -47,7 +49,10 @@ Future<RookMatch Function()> pumpRookMatch(WidgetTester tester, Random rng, Rook
     return match;
   }
 
-  await tester.pumpWidget(MaterialApp(home: Scaffold(body: Stack(children: [
+  // As in main.dart, effects are provided to the game and drawn above it.
+  final effectsController = effects ?? EffectsController(enabled: false);
+  await tester.pumpWidget(MaterialApp(home: Scaffold(body: Effects(
+      controller: effectsController, enabled: effectsController.enabled, child: Stack(children: [
     Container(color: const Color.fromRGBO(0, 128, 0, 1.0)),
     ...[1, 2, 3].map((i) => Builder(builder: (context) => AiPlayerImage(
         layout: computeLayout(context), playerIndex: i, catImageIndex: i, onTap: () => moodController.pet(i)))),
@@ -71,11 +76,151 @@ Future<RookMatch Function()> pumpRookMatch(WidgetTester tester, Random rng, Rook
     ),
     // As in main.dart, the mood bubbles are drawn above the game.
     Builder(builder: (context) => PlayerMoods(layout: computeLayout(context), moods: moodController)),
-  ]))));
+    Builder(builder: (context) => EffectsOverlay(layout: computeLayout(context), controller: effectsController)),
+  ])))));
   return () => match;
 }
 
+// Plays a round with seed 6, where the human bids 70 and the human's team
+// takes every point because the opponents play their weakest cards. Returns
+// the celebration sounds played at the end of the round.
+Future<List<EffectSound>> playCleanSweepRound(WidgetTester tester, List<int> initialScores) async {
+  final rng = Random(6);
+  int strength(PlayingCard c, RookRound round) =>
+      pointsForCard(c, round.rules) * 100 + (c is SuitedCard ? c.rank.index : 50);
+  List<PlayingCard> weakestFirst(RookRound round) =>
+      [...round.legalPlaysForCurrentPlayer()]..sort((a, b) => strength(a, round) - strength(b, round));
+  final effects = EffectsController();
+  final getMatch = await pumpRookMatch(tester, rng, RookAiFunctions(
+    chooseBid: (args) => null,
+    chooseDiscardsAndTrump: (round) => chooseDiscardsAndTrump(round, rng),
+    // The partner plays their strongest card and the opponents their weakest.
+    chooseCard: (round) => round.currentPlayerIndex() == 2 ? weakestFirst(round).last : weakestFirst(round).first,
+    runInIsolate: false,
+  ), effects: effects);
+  await tester.pump();
+  getMatch().currentRound.initialScores = initialScores;
+  await pumpFor(tester, 3000);
+  final round = getMatch().currentRound;
+  await tester.tap(find.text("Bid 70"));
+  await pumpFor(tester, 3500);
+  final choice = chooseDiscardsAndTrump(round, rng);
+  for (final c in choice.discards) {
+    await tapHandCard(tester, c);
+  }
+  await tester.tap(find.text(choice.trump.symbolChar));
+  await tester.pump();
+  await tester.tap(find.text("Start round"));
+  await tester.pump();
+  final sounds = <EffectSound>[];
+  effects.onSound = sounds.add;
+  for (int steps = 0; steps < 3000 && !round.isOver(); steps++) {
+    if (find.text("OK").hitTestable().evaluate().isNotEmpty) {
+      await tester.tap(find.text("OK"));
+    }
+    if (round.currentPlayerIndex() == 0 && round.currentTrick.cards.length < 4) {
+      await tapHandCard(tester, weakestFirst(round).last);
+    }
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+  expect(round.isOver(), true);
+  expect(round.teamPointsTaken()[1], 0);
+  sounds.clear();
+  await pumpFor(tester, 1500);
+  final result = sounds.where((s) => s == EffectSound.celebration || s == EffectSound.victory).toList();
+  // Let the celebrations finish.
+  await pumpFor(tester, 6000);
+  return result;
+}
+
 void main() {
+  testWidgets("Effects: dealing, card effects, and counting scores", (tester) async {
+    final rng = Random(7);
+    final effects = EffectsController();
+    final getMatch = await pumpRookMatch(tester, rng, RookAiFunctions(
+      chooseBid: (args) => null,
+      chooseDiscardsAndTrump: (round) => chooseDiscardsAndTrump(round, rng),
+      chooseCard: (round) => chooseCardRandom(round, rng),
+      runInIsolate: false,
+    ), effects: effects);
+    await tester.pump();
+
+    // The cards are dealt before the bid dialog can be used.
+    expect(find.byType(DealAnimation), findsOneWidget);
+    expect(find.text("Bid 70").hitTestable(), findsNothing);
+    await pumpFor(tester, 3000);
+    expect(find.byType(DealAnimation), findsNothing);
+    expect(find.text("Bid 70").hitTestable(), findsOneWidget);
+
+    final round = getMatch().currentRound;
+    await tester.tap(find.text("Bid 70"));
+    await pumpFor(tester, 3500);
+    final choice = chooseDiscardsAndTrump(round, rng);
+    for (final c in choice.discards) {
+      await tapHandCard(tester, c);
+    }
+    await tester.tap(find.text(choice.trump.symbolChar));
+    await tester.pump();
+    await tester.tap(find.text("Start round"));
+    await tester.pump();
+    // No new deal after the round starts.
+    expect(find.byType(DealAnimation), findsNothing);
+
+    // A celebration forced from the debug panel replaces the round's own.
+    effects.forceRoundCelebration(RoundCelebration.moonShot, player: 1);
+    final sounds = <EffectSound>[];
+    effects.onSound = sounds.add;
+
+    // Play the round, watching for effects on the Rook card and trumps.
+    final isTrump = rookTrumpPredicate(choice.trump)!;
+    var expectedCardEffects = 0;
+    var sawCardEffect = false;
+    for (int steps = 0; steps < 3000 && !round.isOver(); steps++) {
+      if (find.text("OK").hitTestable().evaluate().isNotEmpty) {
+        await tester.tap(find.text("OK"));
+      }
+      final numPlayed = round.previousTricks.length * 4 + round.currentTrick.cards.length;
+      if (round.currentPlayerIndex() == 0 && round.currentTrick.cards.length < 4) {
+        await tapHandCard(tester, round.legalPlaysForCurrentPlayer().first);
+      }
+      await tester.pump(const Duration(milliseconds: 50));
+      final last = lastTrickCard(round.currentTrick, round.previousTricks, numPlayers);
+      final nowPlayed = round.previousTricks.length * 4 + round.currentTrick.cards.length;
+      if (nowPlayed != numPlayed && last != null && (last.card == joker || isTrumpingIn(last.cards, isTrump, rookTrickWinnerIndex, choice.trump))) {
+        expectedCardEffects++;
+      }
+      sawCardEffect = sawCardEffect || find.byType(ParticleField).evaluate().isNotEmpty;
+    }
+    expect(round.isOver(), true);
+    expect(expectedCardEffects, greaterThan(0));
+    expect(sawCardEffect, true);
+
+    // Scores count up in the end of round dialog.
+    await pumpFor(tester, 1300);
+    expect(find.text("Round score"), findsOneWidget);
+    expect(find.byType(CountingText), findsNWidgets(4));
+    await pumpFor(tester, 800);
+    expect(find.text("Shot the moon!"), findsWidgets);
+    expect(find.text("Clean sweep!"), findsNothing);
+    expect(effects.forcedRoundCelebration, isNull);
+    expect(sounds, contains(EffectSound.celebration));
+    await pumpFor(tester, 4200);
+    final scores = round.contractScoresForTeams();
+    expect(find.text(scores[0].toString()), findsWidgets);
+    expect(find.text(scores[1].toString()), findsWidgets);
+
+    // A new deal starts with the next round, and tapping skips it.
+    await tester.tap(find.text("Continue"));
+    await tester.pump();
+    expect(find.byType(DealAnimation), findsOneWidget);
+    await tester.tapAt(const Offset(500, 375));
+    await pumpFor(tester, 400);
+    expect(find.byType(DealAnimation), findsNothing);
+    // Let the AI players bid, so no timers are pending when the test ends.
+    await pumpFor(tester, 3500);
+    effects.clear();
+  });
+
   testWidgets("Petting the cats", (tester) async {
     final rng = Random(42);
     final moods = PlayerMoodController();
@@ -439,6 +584,16 @@ void main() {
         expect(w.backgroundColor, null, reason: "card ${w.card}");
       }
     });
+  });
+
+  testWidgets("A clean sweep is celebrated during the match", (tester) async {
+    final sounds = await playCleanSweepRound(tester, [0, 0]);
+    expect(sounds, [EffectSound.celebration]);
+  });
+
+  testWidgets("Winning the match is celebrated instead of the round", (tester) async {
+    final sounds = await playCleanSweepRound(tester, [250, 0]);
+    expect(sounds, [EffectSound.victory]);
   });
 
   testWidgets("Stats are recorded once when the round and match end", (tester) async {

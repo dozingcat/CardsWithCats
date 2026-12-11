@@ -9,6 +9,8 @@ import 'package:flutter/material.dart';
 
 import 'card_images.dart';
 import 'common_ui.dart';
+import 'effects/deal_animation.dart';
+import 'effects/effects.dart';
 import 'cards/card.dart';
 import 'rook/rook.dart';
 import 'rook/rook_ai.dart';
@@ -218,7 +220,7 @@ class RookMatchState extends State<RookMatchDisplay> {
         final numPlayed = round.previousTricks.length * numPlayers + round.currentTrick.cards.length;
         if (player != 0 && !showContractDialog) {
           _runAiAction(
-            ai.chooseCard, round, 750,
+            ai.chooseCard, round, 750 + _cardEffectPauseMillis(),
             isStillValid: () {
               final nowPlayed = round.previousTricks.length * numPlayers + round.currentTrick.cards.length;
               return identical(r, round) && !round.isOver() && nowPlayed == numPlayed;
@@ -385,7 +387,56 @@ class RookMatchState extends State<RookMatchDisplay> {
     }
   }
 
+  // Particles for the joker, and sparks when a trump is played on a trick
+  // led with another suit.
+  // Extra time before an AI player plays, so a card effect isn't covered up
+  // by the next card.
+  int _cardEffectPauseMillis() => Effects.of(context)?.cardEffectPauseMillis ?? 0;
+
+  void _showEffectsForLastTrickCard() {
+    final effects = Effects.of(context);
+    final last = lastTrickCard(round.currentTrick, round.previousTricks, numPlayers);
+    if (last != null && (effects?.burstForcedCardEffect(last.player) ?? false)) {
+      return;
+    }
+    if (effects == null || last == null) {
+      return;
+    }
+    if (last.card == joker) {
+      effects.cardBurst(last.player, CardEffect.rainbow);
+    } else if (isTrumpingIn(last.cards, rookTrumpPredicate(round.contract?.trump), rookTrickWinnerIndex,
+        round.contract?.trump)) {
+      effects.cardBurst(last.player, CardEffect.trumped);
+    }
+  }
+
+  // A celebration when your team takes every point, and confetti for winning the
+  // match, shown as the end of round dialog appears.
+  // When round end celebrations start, after the last trick is taken.
+  static const _celebrationDelay = Duration(milliseconds: 1100);
+
+  void _celebrateIfRoundOver() {
+    final effects = Effects.of(context);
+    if (effects == null || !round.isOver() || round.isPassedOut()) {
+      return;
+    }
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay)) {
+      return;
+    }
+    // At the end of the match, only celebrate winning it, and nothing if you lost.
+    if (match.isMatchOver()) {
+      if (match.winningTeam() == 0) {
+        effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
+      }
+      return;
+    }
+    if (round.teamPointsTaken()[0] > 0 && round.teamPointsTaken()[1] == 0) {
+      effects.celebrateRound(RoundCelebration.cleanSweep, delay: _celebrationDelay);
+    }
+  }
+
   void _trickCardAnimationFinished() {
+    _showEffectsForLastTrickCard();
     if (!round.isOver() && round.currentTrick.cards.isNotEmpty) {
       setState(() {
         animationMode = AnimationMode.none;
@@ -397,6 +448,7 @@ class RookMatchState extends State<RookMatchDisplay> {
         _updateMoodsAfterTrick();
         _playSoundsForMoods();
       });
+      _celebrateIfRoundOver();
     }
   }
 
@@ -427,6 +479,7 @@ class RookMatchState extends State<RookMatchDisplay> {
     _updateStatsIfMatchOrRoundOver();
     _updateMoodsAfterTrick();
     _playSoundsForMoods();
+    _celebrateIfRoundOver();
   }
 
   void _trickToWinnerAnimationFinished() {
@@ -685,7 +738,18 @@ class RookMatchState extends State<RookMatchDisplay> {
   Widget build(BuildContext context) {
     final layout = computeLayout(context, cardImageSet: widget.cardImageSet);
 
-    return Stack(
+    return DealingTransition(
+      layout: layout,
+      roundId: round,
+      isNewRound: round.status == RookRoundStatus.bidding,
+      numPlayers: numPlayers,
+      cardsPerPlayer: round.players[0].hand.length,
+      extraCards: numNestCards,
+      firstPlayer: (round.dealer + 1) % numPlayers,
+      humanCards: round.players[0].hand,
+      handOrdering: rookHandOrdering(null),
+      cardBackgroundColors: _cardBackgrounds(),
+      child: Stack(
       children: <Widget>[
         _playerCards(layout),
         _trickCards(layout),
@@ -746,7 +810,7 @@ class RookMatchState extends State<RookMatchDisplay> {
           showingScore: showScoreOverlay,
         ),
       ],
-    );
+    ));
   }
 }
 
@@ -1040,6 +1104,16 @@ class RookEndOfRoundDialog extends StatelessWidget {
           ...points.map((p) => paddingAll(cellPad, pointsCell(p.toString())))
         ]);
 
+    // Points that count up from `from` when the dialog appears.
+    const countingDelay = Duration(milliseconds: 600);
+    TableRow countingRow(String title, List<int> points, List<int> from, Duration delay) => TableRow(children: [
+          paddingAll(cellPad, headerCell(title)),
+          for (int i = 0; i < points.length; i++)
+            paddingAll(cellPad, paddingAll(cellPad, CountingText(
+                value: points[i], from: from[i], delay: delay,
+                textAlign: TextAlign.right, style: const TextStyle(fontSize: pointsFontSize))))
+        ]);
+
     String matchOverMessage() => match.winningTeam() == 0 ? "You win!" : "You lose :(";
 
     final dialog = Center(
@@ -1068,8 +1142,8 @@ class RookEndOfRoundDialog extends StatelessWidget {
                         paddingAll(cellPad, opponentTeamHeaderCell()),
                       ]),
                       pointsRow("Previous score", round.initialScores),
-                      pointsRow("Round score", roundScores),
-                      pointsRow("Total score", match.scores),
+                      countingRow("Round score", roundScores, List.filled(roundScores.length, 0), countingDelay),
+                      countingRow("Total score", match.scores, round.initialScores, countingDelay * 2.5),
                     ],
                   )),
               Row(
