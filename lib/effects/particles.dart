@@ -560,7 +560,7 @@ class ParticleRecipes {
 
   // Confetti falling from the top of the screen and shot from cannons in the
   // bottom corners.
-  static List<Particle> confetti(Random rng, Size area, {int count = 300}) {
+  static List<Particle> confetti(Random rng, Size area, {int count = 600}) {
     final scale = area.shortestSide;
     final gravity = scale * 0.9;
     const cannonDrag = 1.6;
@@ -596,7 +596,7 @@ class ParticleRecipes {
         swayFrequency: _between(rng, 0.5, 1.2),
         phase: rng.nextDouble() * 2 * pi,
         lifetime: _between(rng, 2.6, 3.6),
-        delay: fromCannon ? _between(rng, 0, 0.5) : _between(rng, 0, 1.2),
+        delay: fromCannon ? _between(rng, 0, 0.6) : _between(rng, 0, 1.5),
         fadeStart: 0.75,
       ));
     }
