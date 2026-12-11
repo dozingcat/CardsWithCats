@@ -138,7 +138,7 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
       return;
     }
     if (round.currentPlayerIndex() != 0 && round.status == HeartsRoundStatus.playing) {
-      _computeAiPlay(minDelayMillis: 500);
+      _computeAiPlay(minDelayMillis: 750 + _cardEffectPauseMillis());
     }
   }
 
@@ -242,6 +242,10 @@ class _HeartsMatchState extends State<HeartsMatchDisplay> {
   }
 
   // Particles for notable cards: the Q♠, the J♦, and the first heart.
+  // Extra time before an AI player plays, so a card effect isn't covered up
+  // by the next card.
+  int _cardEffectPauseMillis() => Effects.of(context)?.cardEffectPauseMillis ?? 0;
+
   void _showEffectsForLastTrickCard() {
     final effects = Effects.of(context);
     final last = lastTrickCard(round.currentTrick, round.previousTricks, round.rules.numPlayers);

@@ -297,7 +297,7 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
       // printd("Round done, scores: ${round.pointsTaken().map((p) => p.totalRoundPoints)}");
     } else if (round.status == BridgeRoundStatus.playing &&
         !_isCurrentPlayerControlledByHuman()) {
-      _computeAiPlay(minDelayMillis: 750);
+      _computeAiPlay(minDelayMillis: 750 + _cardEffectPauseMillis());
     }
   }
 
@@ -543,6 +543,10 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
   }
 
   // Sparks when a trump is played on a trick led with another suit.
+  // Extra time before an AI player plays, so a card effect isn't covered up
+  // by the next card.
+  int _cardEffectPauseMillis() => Effects.of(context)?.cardEffectPauseMillis ?? 0;
+
   void _showEffectsForLastTrickCard() {
     final effects = Effects.of(context);
     final last = lastTrickCard(round.currentTrick, round.previousTricks, 4);

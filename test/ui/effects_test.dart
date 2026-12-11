@@ -72,6 +72,25 @@ void main() {
       await tester.pumpWidget(probe());
       expect(found, isNull);
     });
+
+    testWidgets("AI players pause after a card effect", (tester) async {
+      final effects = EffectsController();
+      expect(effects.cardEffectPauseMillis, 0);
+      effects.cardBurst(1, CardEffect.trumped);
+      // The pause is in real time, so it may have started to run down.
+      expect(effects.cardEffectPauseMillis, inInclusiveRange(900, 1000));
+      // Slowed down along with the effects.
+      timeDilation = 4;
+      effects.cardBurst(1, CardEffect.trumped);
+      expect(effects.cardEffectPauseMillis, inInclusiveRange(3900, 4000));
+      timeDilation = 1;
+      effects.clear();
+      await tester.pump(const Duration(seconds: 3));
+
+      final disabled = EffectsController(enabled: false);
+      disabled.cardBurst(1, CardEffect.trumped);
+      expect(disabled.cardEffectPauseMillis, 0);
+    });
   });
 
   group("Trick helpers", () {

@@ -188,7 +188,7 @@ class OhHellMatchState extends State<OhHellMatchDisplay> {
     if (round.isOver()) {
       printd("Round done, scores: ${round.pointsTaken().map((p) => p.totalRoundPoints)}");
     } else if (round.currentPlayerIndex() != 0 && round.status == OhHellRoundStatus.playing) {
-      _computeAiPlay(minDelayMillis: 750);
+      _computeAiPlay(minDelayMillis: 750 + _cardEffectPauseMillis());
     }
   }
 
@@ -279,6 +279,10 @@ class OhHellMatchState extends State<OhHellMatchDisplay> {
   }
 
   // Sparks when a trump is played on a trick led with another suit.
+  // Extra time before an AI player plays, so a card effect isn't covered up
+  // by the next card.
+  int _cardEffectPauseMillis() => Effects.of(context)?.cardEffectPauseMillis ?? 0;
+
   void _showEffectsForLastTrickCard() {
     final effects = Effects.of(context);
     final last = lastTrickCard(round.currentTrick, round.previousTricks, round.rules.numPlayers);

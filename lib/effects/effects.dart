@@ -145,11 +145,33 @@ class EffectsController extends ChangeNotifier {
     }
   }
 
+  // How long after a card effect starts the next AI player waits, on top of
+  // their usual delay, so the next card doesn't land while the effect is still
+  // going.
+  static const pauseAfterCardEffect = Duration(seconds: 1);
+  final _sinceCardBurst = Stopwatch();
+  Duration _cardBurstPause = Duration.zero;
+
+  // Games add this to the delay before an AI player plays a card: what's left
+  // of `pauseAfterCardEffect` since the last card effect started, or 0 if
+  // there hasn't been one recently.
+  int get cardEffectPauseMillis {
+    if (!_sinceCardBurst.isRunning) {
+      return 0;
+    }
+    return max(0, _cardBurstPause.inMilliseconds - _sinceCardBurst.elapsedMilliseconds);
+  }
+
   // A burst of particles on the trick card played by the player who is drawn
   // at `displayIndex`.
   void cardBurst(int displayIndex, CardEffect effect, {Duration delay = Duration.zero}) {
     if (enabled) {
       _lastCardBurst = (displayIndex: displayIndex, effect: effect);
+      // Scaled like the effects themselves when they're slowed down.
+      _cardBurstPause = (delay + pauseAfterCardEffect) * timeDilation;
+      _sinceCardBurst
+        ..reset()
+        ..start();
     }
     final sound = switch (effect) {
       CardEffect.trumped => EffectSound.trump,

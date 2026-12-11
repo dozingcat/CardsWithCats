@@ -212,7 +212,7 @@ class FiveHundredMatchState extends State<FiveHundredMatchDisplay> {
         final numPlayed = round.previousTricks.length * numPlayers + round.currentTrick.cards.length;
         if (player != 0 && !showContractDialog) {
           _runAiAction(
-            ai.chooseCard, round, 750,
+            ai.chooseCard, round, 750 + _cardEffectPauseMillis(),
             isStillValid: () {
               final nowPlayed = round.previousTricks.length * numPlayers + round.currentTrick.cards.length;
               return identical(r, round) && !round.isOver() && nowPlayed == numPlayed;
@@ -358,6 +358,10 @@ class FiveHundredMatchState extends State<FiveHundredMatchDisplay> {
 
   // Particles for the joker, and sparks when a trump is played on a trick
   // led with another suit.
+  // Extra time before an AI player plays, so a card effect isn't covered up
+  // by the next card.
+  int _cardEffectPauseMillis() => Effects.of(context)?.cardEffectPauseMillis ?? 0;
+
   void _showEffectsForLastTrickCard() {
     final effects = Effects.of(context);
     final last = lastTrickCard(round.currentTrick, round.previousTricks, numPlayers);
