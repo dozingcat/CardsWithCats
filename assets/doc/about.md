@@ -250,4 +250,16 @@ Licensed under [CC0 Public Domain License](https://creativecommons.org/publicdom
 - dds double dummy solver: https://github.com/dds-bridge/dds \
 (c) Bo Haglund 2006-2014, (c) Bo Haglund / Soren Hein 2014-2018
 Licensed under Apache 2.0 - https://www.apache.org/licenses/LICENSE-2.0
-- Sounds by Boojie, Ginger, and Sauerkraut
+- Cat sounds by Boojie, Ginger, and Sauerkraut
+- Other sounds used under the [Pixabay Content License](https://pixabay.com/service/license-summary/):
+  - https://pixabay.com/sound-effects/film-special-effects-breakingvase03-88082/
+  - https://pixabay.com/sound-effects/household-glass-broken-43626/
+  - https://pixabay.com/sound-effects/horror-ghost-horror-sound-382709/
+  - https://pixabay.com/sound-effects/film-special-effects-spooky-gongwav-14904/
+  - https://pixabay.com/sound-effects/film-special-effects-spooky-siren-1-39697/
+  - https://pixabay.com/sound-effects/film-special-effects-shine-11-268907/
+  - https://pixabay.com/sound-effects/film-special-effects-sound-effect-twinklesparkle-115095/
+  - https://pixabay.com/sound-effects/musical-drum-hit-3-106985/
+  - https://pixabay.com/sound-effects/musical-tr707-snare-drum-241412/
+  - https://pixabay.com/sound-effects/musical-fanfare-1-276819/
+  - https://pixabay.com/sound-effects/film-special-effects-success-fanfare-trumpets-6185/
