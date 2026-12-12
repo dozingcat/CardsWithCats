@@ -148,7 +148,7 @@ class EffectsController extends ChangeNotifier {
   // How long after a card effect starts the next AI player waits, on top of
   // their usual delay, so the next card doesn't land while the effect is still
   // going.
-  static const pauseAfterCardEffect = Duration(seconds: 1);
+  static const pauseAfterCardEffect = Duration(milliseconds: 500);
   final _sinceCardBurst = Stopwatch();
   Duration _cardBurstPause = Duration.zero;
 
