@@ -4,7 +4,7 @@ import 'package:cards_with_cats/cards/rollout.dart';
 import 'package:cards_with_cats/spades/spades.dart';
 import 'package:cards_with_cats/spades/spades_ai.dart';
 
-import 'cards/card.dart';
+import '../cards/card.dart';
 
 /*
 Results of AIs playing against each other for 1000 matches.

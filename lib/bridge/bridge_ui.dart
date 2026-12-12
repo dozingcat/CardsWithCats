@@ -7,19 +7,19 @@ import 'package:cards_with_cats/stats/stats_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import 'bridge/sayc/sayc_bidding.dart';
-import 'cards/round.dart';
-import 'cards/trick.dart';
-import 'card_images.dart';
-import 'common_ui.dart';
-import 'effects/deal_animation.dart';
-import 'effects/effects.dart';
-import 'cards/card.dart';
-import 'cards/rollout.dart';
-import 'bridge/bridge.dart';
-import 'bridge/bridge_ai.dart';
-import 'bridge/dd_solver.dart';
-import 'bridge/dds_ffi.dart';
+import 'sayc/sayc_bidding.dart';
+import '../cards/round.dart';
+import '../cards/trick.dart';
+import '../card_images.dart';
+import '../common_ui.dart';
+import '../effects/deal_animation.dart';
+import '../effects/effects.dart';
+import '../cards/card.dart';
+import '../cards/rollout.dart';
+import 'bridge.dart';
+import 'bridge_ai.dart';
+import 'dd_solver.dart';
+import 'dds_ffi.dart';
 
 const debugOutput = false;
 

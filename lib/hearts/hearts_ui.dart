@@ -7,17 +7,17 @@ import 'package:cards_with_cats/stats/stats_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import 'cards/round.dart';
-import 'card_images.dart';
-import 'common_ui.dart';
-import 'effects/deal_animation.dart';
-import 'effects/effects.dart';
-import 'effects/pass_animation.dart';
-import 'cards/card.dart';
-import 'cards/rollout.dart';
-import 'hearts/hearts.dart';
-import 'hearts/hearts_ai.dart';
-import 'hearts/hearts_stats.dart';
+import '../cards/round.dart';
+import '../card_images.dart';
+import '../common_ui.dart';
+import '../effects/deal_animation.dart';
+import '../effects/effects.dart';
+import '../effects/pass_animation.dart';
+import '../cards/card.dart';
+import '../cards/rollout.dart';
+import 'hearts.dart';
+import 'hearts_ai.dart';
+import 'hearts_stats.dart';
 
 const debugOutput = false;
 

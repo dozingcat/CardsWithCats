@@ -4,7 +4,7 @@ import 'package:cards_with_cats/cards/card.dart';
 import 'package:cards_with_cats/cards/trick.dart';
 import 'package:cards_with_cats/common_ui.dart';
 import 'package:cards_with_cats/hearts/hearts.dart';
-import 'package:cards_with_cats/hearts_ui.dart';
+import 'package:cards_with_cats/hearts/hearts_ui.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 

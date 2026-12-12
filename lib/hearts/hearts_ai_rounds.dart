@@ -4,7 +4,7 @@ import 'package:cards_with_cats/cards/rollout.dart';
 import 'package:cards_with_cats/hearts/hearts.dart';
 import 'package:cards_with_cats/hearts/hearts_ai.dart';
 
-import 'cards/card.dart';
+import '../cards/card.dart';
 
 void main() {
   final rules = HeartsRuleSet();

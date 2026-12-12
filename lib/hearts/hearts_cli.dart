@@ -12,7 +12,7 @@ import 'package:cards_with_cats/hearts/hearts_ai.dart';
 int invalidInputCount = 0;
 
 /// Command-line Hearts game.
-/// Usage: dart run lib/hearts_cli.dart [options]
+/// Usage: dart run lib/hearts/hearts_cli.dart [options]
 ///
 /// Options:
 ///   --replay: After the human plays, replay the same hand with AI and compare results.
@@ -28,7 +28,7 @@ void main(List<String> args) {
     print('''
 Hearts CLI - Play a round of Hearts from the command line.
 
-Usage: dart run lib/hearts_cli.dart [options]
+Usage: dart run lib/hearts/hearts_cli.dart [options]
 
 Options:
   --help, -h            Show this help message and exit.

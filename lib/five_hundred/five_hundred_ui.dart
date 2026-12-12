@@ -7,14 +7,14 @@ import 'package:cards_with_cats/stats/stats_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import 'card_images.dart';
-import 'common_ui.dart';
-import 'effects/deal_animation.dart';
-import 'effects/effects.dart';
-import 'cards/card.dart';
-import 'five_hundred/five_hundred.dart';
-import 'five_hundred/five_hundred_ai.dart';
-import 'five_hundred/five_hundred_stats.dart';
+import '../card_images.dart';
+import '../common_ui.dart';
+import '../effects/deal_animation.dart';
+import '../effects/effects.dart';
+import '../cards/card.dart';
+import 'five_hundred.dart';
+import 'five_hundred_ai.dart';
+import 'five_hundred_stats.dart';
 
 const _debugOutput = false;
 
