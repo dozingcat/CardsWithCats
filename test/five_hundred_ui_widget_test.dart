@@ -7,7 +7,7 @@ import 'package:cards_with_cats/common_ui.dart';
 import 'package:cards_with_cats/five_hundred/five_hundred.dart';
 import 'package:cards_with_cats/five_hundred/five_hundred_ai.dart';
 import 'package:cards_with_cats/five_hundred/five_hundred_stats.dart';
-import 'package:cards_with_cats/five_hundred_ui.dart';
+import 'package:cards_with_cats/five_hundred/five_hundred_ui.dart';
 import 'package:cards_with_cats/soundeffects.dart';
 import 'package:cards_with_cats/stats/stats_store.dart';
 import 'package:cards_with_cats/stats_dialog.dart';

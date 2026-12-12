@@ -1,22 +1,22 @@
 import 'dart:async';
 import 'dart:math';
 
-import 'package:cards_with_cats/cards/round.dart';
 import 'package:cards_with_cats/cards/trick.dart';
 import 'package:cards_with_cats/soundeffects.dart';
-import 'package:cards_with_cats/spades/spades_stats.dart';
 import 'package:cards_with_cats/stats/stats_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
-import 'card_images.dart';
-import 'common_ui.dart';
-import 'effects/deal_animation.dart';
-import 'effects/effects.dart';
-import 'cards/card.dart';
-import 'cards/rollout.dart';
-import 'spades/spades.dart';
-import 'spades/spades_ai.dart';
+import '../cards/round.dart';
+import '../card_images.dart';
+import '../common_ui.dart';
+import '../effects/deal_animation.dart';
+import '../effects/effects.dart';
+import '../cards/card.dart';
+import '../cards/rollout.dart';
+import 'ohhell.dart';
+import 'ohhell_ai.dart';
+import 'ohhell_stats.dart';
 
 const debugOutput = false;
 
@@ -31,10 +31,10 @@ SuitedCard computeCard(final CardToPlayRequest req) {
   return result.bestCard;
 }
 
-class SpadesMatchDisplay extends StatefulWidget {
-  final SpadesMatch Function() initialMatchFn;
-  final SpadesMatch Function() createMatchFn;
-  final void Function(SpadesMatch?) saveMatchFn;
+class OhHellMatchDisplay extends StatefulWidget {
+  final OhHellMatch Function() initialMatchFn;
+  final OhHellMatch Function() createMatchFn;
+  final void Function(OhHellMatch?) saveMatchFn;
   final void Function() mainMenuFn;
   final bool dialogVisible;
   final List<int> catImageIndices;
@@ -46,7 +46,7 @@ class SpadesMatchDisplay extends StatefulWidget {
   final StatsStore statsStore;
   final CardImageSet cardImageSet;
 
-  const SpadesMatchDisplay({
+  const OhHellMatchDisplay({
     Key? key,
     required this.initialMatchFn,
     required this.createMatchFn,
@@ -64,10 +64,12 @@ class SpadesMatchDisplay extends StatefulWidget {
   }) : super(key: key);
 
   @override
-  _SpadesMatchState createState() => _SpadesMatchState();
+  OhHellMatchState createState() => OhHellMatchState();
 }
 
-class _SpadesMatchState extends State<SpadesMatchDisplay> {
+final baseSuitDisplayOrder = [Suit.spades, Suit.hearts, Suit.clubs, Suit.diamonds];
+
+class OhHellMatchState extends State<OhHellMatchDisplay> {
   final rng = Random();
   var animationMode = AnimationMode.none;
   bool showPostBidDialog = false;
@@ -77,19 +79,17 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
   // Shared with the cat images, which can be petted.
   PlayerMoodController get playerMoods => widget.moodController;
   bool showScoreOverlay = false;
-  late SpadesMatch match;
+  late OhHellMatch match;
   late StreamSubscription matchUpdateSubscription;
 
-  SpadesRound get round => match.currentRound;
-  final handDisplayOrdering = handOrderingDescendingInSuitOrder(
-      [.spades, .hearts, .clubs, .diamonds]);
+  OhHellRound get round => match.currentRound;
 
   @override
   void initState() {
     super.initState();
     match = widget.initialMatchFn();
     matchUpdateSubscription = widget.matchUpdateStream.listen((event) {
-      if (event is SpadesMatch) {
+      if (event is OhHellMatch) {
         _updateMatch(event);
       }
     });
@@ -102,7 +102,7 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     matchUpdateSubscription.cancel();
   }
 
-  void _updateMatch(SpadesMatch newMatch) {
+  void _updateMatch(OhHellMatch newMatch) {
     setState(() {
       match = newMatch;
       showPostBidDialog = false;
@@ -140,7 +140,7 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
 
   void _setBidForPlayer({required int bid, required int playerIndex}) {
     round.setBidForPlayer(bid: bid, playerIndex: playerIndex);
-    if (round.status == SpadesRoundStatus.playing) {
+    if (round.status == OhHellRoundStatus.playing) {
       _handleBiddingDone();
     } else {
       _scheduleNextActionIfNeeded();
@@ -150,11 +150,13 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
 
   void _makeBidForAiPlayer(int playerIndex) {
     int bid = chooseBid(BidRequest(
-      scoresBeforeRound: round.initialScores,
       rules: round.rules,
+      scoresBeforeRound: round.initialScores,
       otherBids: round.bidsInOrderMade(),
+      trumpCard: round.trumpCard,
+      dealerHasTrumpCard: round.dealerHasTrumpCard(),
       hand: round.players[playerIndex].hand,
-    ));
+    ), rng);
     printd("P$playerIndex bids $bid");
     setState(() {
       _setBidForPlayer(bid: bid, playerIndex: playerIndex);
@@ -162,7 +164,7 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
   }
 
   void _scheduleNextAiBidIfNeeded() {
-    if (round.status == SpadesRoundStatus.bidding && !_isWaitingForHumanBid()) {
+    if (round.status == OhHellRoundStatus.bidding && !_isWaitingForHumanBid()) {
       Future.delayed(const Duration(milliseconds: 1000), () {
         _makeBidForAiPlayer(round.currentBidder());
       });
@@ -185,7 +187,7 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
   void _scheduleNextAiPlayIfNeeded() {
     if (round.isOver()) {
       printd("Round done, scores: ${round.pointsTaken().map((p) => p.totalRoundPoints)}");
-    } else if (round.currentPlayerIndex() != 0 && round.status == SpadesRoundStatus.playing) {
+    } else if (round.currentPlayerIndex() != 0 && round.status == OhHellRoundStatus.playing) {
       _computeAiPlay(minDelayMillis: 750 + _cardEffectPauseMillis());
     }
   }
@@ -210,7 +212,7 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
 
   void _playCard(final SuitedCard card) {
     _clearMoods();
-    if (round.status == SpadesRoundStatus.playing) {
+    if (round.status == OhHellRoundStatus.playing) {
       setState(() {
         round.playCard(card);
         animationMode = AnimationMode.movingTrickCard;
@@ -223,12 +225,12 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
 
   void _updateStatsIfMatchOrRoundOver() async {
     if (round.isOver()) {
-      final currentStats = (await widget.statsStore.readSpadesStats()) ?? SpadesStats.empty();
+      final currentStats = (await widget.statsStore.readOhHellStats()) ?? OhHellStats.empty();
       var newStats = currentStats.updateFromRound(round);
       if (match.isMatchOver()) {
         newStats = newStats.updateFromMatch(match);
       }
-      widget.statsStore.writeSpadesStats(newStats);
+      widget.statsStore.writeOhHellStats(newStats);
     }
   }
 
@@ -240,55 +242,39 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     // print(round.toJson());
     playerMoods.clear();
     if (match.isMatchOver()) {
-      // Winners happy, losers sad.
-      var winner = match.winningTeam();
-      if (winner != null) {
-        playerMoods[1] = playerMoods[3] = (winner == 1) ? Mood.veryHappy : Mood.mad;
-        playerMoods[0] = playerMoods[2] = (winner == 1) ? Mood.mad : Mood.veryHappy;
+      final winners = match.winningPlayers();
+      for (int i = 1; i < match.rules.numPlayers; i++) {
+        playerMoods[i] = (winners.contains(i)) ? Mood.veryHappy : Mood.mad;
       }
     } else if (round.isOver()) {
-      // Happy if >=100 points, sad if <0.
+      // Happy if made bid, sad if not.
       final scores = round.pointsTaken();
-      if (scores[0].totalRoundPoints >= 100) {
-        playerMoods[0] = playerMoods[2] = Mood.happy;
-      }
-      if (scores[0].totalRoundPoints < 0) {
-        playerMoods[0] = playerMoods[2] = Mood.mad;
-      }
-      if (scores[1].totalRoundPoints >= 100) {
-        playerMoods[1] = playerMoods[3] = Mood.happy;
-      }
-      if (scores[1].totalRoundPoints < 0) {
-        playerMoods[1] = playerMoods[3] = Mood.mad;
+      for (int i = 1; i < match.rules.numPlayers; i++) {
+        playerMoods[i] = (scores[i].totalRoundPoints >= round.rules.pointsForSuccessfulBid) ? Mood.happy : Mood.mad;
       }
     } else {
-      // Sad if took a trick after bidding nil.
-      final tw = round.previousTricks.last.winner;
-      if (round.players[tw].bid == 0 &&
-          round.previousTricks.where((t) => t.winner == tw).toList().length == 1) {
-        playerMoods[tw] = Mood.mad;
+      // Mad if took the first trick over the bid.
+      if (round.previousTricks.isNotEmpty) {
+        int lastTrickWinner = round.previousTricks.last.winner;
+        if (lastTrickWinner > 0) {
+          int wonTricks = round.previousTricks.where((t) => t.winner == lastTrickWinner).length;
+          if (wonTricks == round.players[lastTrickWinner].bid! + 1) {
+            playerMoods[lastTrickWinner] = Mood.mad;
+          }
+        }
       }
     }
   }
 
   void _playSoundsForMoods() {
-    if (match.isMatchOver()) {
-      if (match.winningTeam() == 0) {
-        widget.soundPlayer.playHappySound();
-      }
-      else {
-        widget.soundPlayer.playMadSound();
-      }
+    bool hasHappy = playerMoods.containsValue(Mood.happy) || playerMoods.containsValue(Mood.veryHappy);
+    bool hasMad = playerMoods.containsValue(Mood.mad);
+    if (hasHappy) {
+      widget.soundPlayer.playHappySound();
     }
-    else {
-      bool hasHappy = playerMoods.containsValue(Mood.happy) || playerMoods.containsValue(Mood.veryHappy);
-      bool hasMad = playerMoods.containsValue(Mood.mad);
-      if (hasHappy) {
-        widget.soundPlayer.playHappySound();
-      }
-      if (hasMad) {
-        widget.soundPlayer.playMadSound();
-      }
+    // Only happy sound if an AI player won the match.
+    if (hasMad && (!match.isMatchOver() || !hasHappy)) {
+      widget.soundPlayer.playMadSound();
     }
   }
 
@@ -304,13 +290,13 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
       return;
     }
     if (effects != null && last != null && 
-        isTrumpingIn(last.cards, trumpSuitPredicate(Suit.spades), defaultTrickWinnerIndex, Suit.spades)) {
+        isTrumpingIn(last.cards, trumpSuitPredicate(round.trumpSuit), defaultTrickWinnerIndex, round.trumpSuit)) {
       effects.cardBurst(last.player, CardEffect.trumped);
     }
   }
 
-  // Celebrations for making nil and winning the match, shown as the end of
-  // round dialog appears.
+  // Sparkles when you make your bid, and confetti for winning the match,
+  // shown as the end of round dialog appears.
   // When round end celebrations start, after the last trick is taken.
   static const _celebrationDelay = Duration(milliseconds: 1100);
 
@@ -324,19 +310,14 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     }
     // At the end of the match, only celebrate winning it, and nothing if you lost.
     if (match.isMatchOver()) {
-      if (match.winningTeam() == 0) {
+      if (match.winningPlayers().contains(0)) {
         effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
       }
       return;
     }
-    // You and your partner can both make nil, so they're shown in turn.
-    var delay = _celebrationDelay;
-    for (final p in const [0, 2]) {
-      if (round.players[p].bid == 0 && !round.previousTricks.any((t) => t.winner == p)) {
-        effects.celebrateRound(RoundCelebration.nilMade,
-            catImageIndex: p == 0 ? null : widget.catImageIndices[p], delay: delay);
-        delay += const Duration(milliseconds: 3000);
-      }
+    final tricksTaken = round.previousTricks.where((t) => t.winner == 0).length;
+    if (round.players[0].bid == tricksTaken) {
+      effects.celebrateRound(RoundCelebration.bidMade, delay: _celebrationDelay);
     }
   }
 
@@ -358,7 +339,10 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
   }
 
   bool _shouldLeaderClaimRemainingTricks() {
-    return widget.claimTricksEnabled && shouldLeaderClaimRemainingTricks(round, trump: Suit.spades);
+    if (!widget.claimTricksEnabled || round.numCardsPerPlayer <= 5) {
+      return false;
+    }
+    return shouldLeaderClaimRemainingTricks(round, trump: round.trumpSuit);
   }
 
   void _handleClaimTricksDialogOk() {
@@ -398,12 +382,23 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     if (_shouldIgnoreCardClick()) {
       return;
     }
-    if (round.status == SpadesRoundStatus.playing && round.currentPlayerIndex() == 0) {
+    if (round.status == OhHellRoundStatus.playing && round.currentPlayerIndex() == 0) {
       if (round.legalPlaysForCurrentPlayer().contains(card)) {
         printd("Playing");
         _playCard(card);
       }
     }
+  }
+
+  HandOrdering _handDisplayOrdering() {
+    // Trump suit first.
+    final List<Suit> suitOrder = switch (round.trumpSuit) {
+      .spades => const [.spades, .hearts, .clubs, .diamonds],
+      .hearts => const [.hearts, .spades, .diamonds, .clubs],
+      .diamonds => const [.diamonds, .spades, .hearts, .clubs],
+      .clubs => const [.clubs, .hearts, .spades, .diamonds],
+    };
+    return handOrderingDescendingInSuitOrder(suitOrder);
   }
 
   Widget _playerCards(final Layout layout) {
@@ -414,8 +409,8 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     List<PlayerHandParams> handParams = [];
     // Always show human player's hand.
     List<SuitedCard> humanCards = round.players[0].hand;
-    bool isHumanTurn = round.status == SpadesRoundStatus.playing && round.currentPlayerIndex() == 0;
-    bool isBidding = round.status == SpadesRoundStatus.bidding;
+    bool isHumanTurn = round.status == OhHellRoundStatus.playing && round.currentPlayerIndex() == 0;
+    bool isBidding = round.status == OhHellRoundStatus.bidding;
     List<SuitedCard> highlightedCards = [];
     if (isBidding) {
       highlightedCards = humanCards;
@@ -458,8 +453,8 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     return MultiplePlayerHandCards(
       layout: layout,
       playerHands: handParams,
-      handOrdering: handDisplayOrdering,
-      isTrump: widget.tintTrumpCards ? trumpSuitPredicate(Suit.spades) : null,
+      handOrdering: _handDisplayOrdering(),
+      isTrump: widget.tintTrumpCards ? trumpSuitPredicate(round.trumpSuit) : null,
     );
   }
 
@@ -468,28 +463,24 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
       layout: layout,
       currentTrick: round.currentTrick,
       previousTricks: round.previousTricks,
-      isTrump: widget.tintTrumpCards ? trumpSuitPredicate(Suit.spades) : null,
+      isTrump: widget.tintTrumpCards ? trumpSuitPredicate(round.trumpSuit) : null,
       animationMode: animationMode,
       numPlayers: round.rules.numPlayers,
       displayedHands: [DisplayedHand(playerIndex: 0, cards: round.players[0].hand)],
-      handOrdering: handDisplayOrdering,
+      handOrdering: _handDisplayOrdering(),
       onTrickCardAnimationFinished: _trickCardAnimationFinished,
       onTrickToWinnerAnimationFinished: _trickToWinnerAnimationFinished,
     );
   }
 
   List<String> _currentRoundScoreMessages() {
-    int teamScore(int p) {
-      return round.initialScores[p % round.rules.numTeams];
-    }
-
-    if (round.status == SpadesRoundStatus.bidding) {
-      return List.generate(round.rules.numPlayers, (i) => "Score: ${teamScore(i)}");
+    if (round.status == OhHellRoundStatus.bidding) {
+      return List.generate(round.rules.numPlayers, (i) => "Score: ${round.initialScores[i]}");
     }
     final messages = <String>[];
     for (int i = 0; i < round.rules.numPlayers; i++) {
       final tricksTaken = round.previousTricks.where((t) => t.winner == i).length;
-      messages.add("Score: ${teamScore(i)}\nBid ${round.players[i].bid}, Took $tricksTaken");
+      messages.add("Score: ${round.initialScores[i]}\nBid ${round.players[i].bid}, Took $tricksTaken");
     }
     return messages;
   }
@@ -503,7 +494,7 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
   }
 
   bool _isWaitingForHumanBid() {
-    return (round.status == SpadesRoundStatus.bidding &&
+    return (round.status == OhHellRoundStatus.bidding &&
         aiMode == AiMode.humanPlayer0 &&
         round.currentBidder() == 0);
   }
@@ -527,23 +518,29 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     });
   }
 
-  int maxPlayerBid() {
-    final numTricks = round.rules.numberOfCardsPerPlayer;
-    return max(1, numTricks - (round.players[2].bid ?? 0));
-  }
-
   bool _shouldShowEndOfRoundDialog() {
     return !widget.dialogVisible && round.isOver();
   }
 
   List<Widget> bidSpeechBubbles(final Layout layout) {
-    if (round.status != SpadesRoundStatus.bidding && !showPostBidDialog) return [];
+    if (round.status != OhHellRoundStatus.bidding && !showPostBidDialog) return [];
     final bubbles = <Widget>[];
     for (int i = 0; i < round.rules.numPlayers; i++) {
       final bid = round.players[i].bid;
       // A mood (from being petted) temporarily replaces the bid.
       if (bid != null && !playerMoods.containsKey(i)) {
         bubbles.add(SpeechBubble(layout: layout, playerIndex: i, message: bid.toString()));
+      }
+    }
+    return bubbles;
+  }
+
+  List<Widget> moodBubbles(final Layout layout) {
+    final bubbles = <Widget>[];
+    for (int i = 0; i < round.rules.numPlayers; i++) {
+      if (playerMoods.containsKey(i)) {
+        // Animate opacity?
+        bubbles.add(MoodBubble(layout: layout, playerIndex: i, mood: playerMoods[i]!));
       }
     }
     return bubbles;
@@ -580,15 +577,15 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
       cardsPerPlayer: round.players[0].hand.length,
       firstPlayer: (round.dealer + 1) % round.rules.numPlayers,
       humanCards: round.players[0].hand,
-      handOrdering: handDisplayOrdering,
-      isTrump: widget.tintTrumpCards ? trumpSuitPredicate(Suit.spades) : null,
+      handOrdering: _handDisplayOrdering(),
+      isTrump: widget.tintTrumpCards ? trumpSuitPredicate(round.trumpSuit) : null,
       child: Stack(
       children: <Widget>[
         _playerCards(layout),
         _trickCards(layout),
 
         if (_shouldShowHumanBidDialog())
-          BidDialog(layout: layout, maxBid: maxPlayerBid(), onBid: makeBidForHuman),
+          BidDialog(layout: layout, round: round, onBid: makeBidForHuman, catImageIndices: widget.catImageIndices),
         if (_shouldShowPostBidDialog())
           PostBidDialog(layout: layout, round: round, onConfirm: _handlePostBidDialogConfirm),
         if (_shouldShowClaimTricksDialog())
@@ -616,34 +613,33 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
 
 const dialogBackgroundColor = Color.fromARGB(0x80, 0xd8, 0xd8, 0xd8);
 
-Widget _paddingAll(final double paddingPx, final Widget child) {
-  return Padding(padding: EdgeInsets.all(paddingPx), child: child);
-}
-
 class BidDialog extends StatefulWidget {
   final Layout layout;
-  final int maxBid;
+  final OhHellRound round;
   final void Function(int) onBid;
+  final List<int> catImageIndices;
 
   const BidDialog({
-    Key? key,
+    super.key,
     required this.layout,
-    required this.maxBid,
+    required this.round,
     required this.onBid,
-  }) : super(key: key);
+    required this.catImageIndices,
+  });
 
   @override
-  _BidDialogState createState() => _BidDialogState();
+  State<BidDialog> createState() => _BidDialogState();
 }
 
+// TODO: Handle disallowed bids.
 class _BidDialogState extends State<BidDialog> {
   int bidAmount = 1;
 
-  bool canIncrementBid() => (bidAmount < widget.maxBid);
+  bool canIncrementBid() => (bidAmount < widget.round.numCardsPerPlayer);
 
   void incrementBid() {
     setState(() {
-      bidAmount = min(bidAmount + 1, widget.maxBid);
+      bidAmount = min(bidAmount + 1, widget.round.numCardsPerPlayer);
     });
   }
 
@@ -659,6 +655,30 @@ class _BidDialogState extends State<BidDialog> {
   Widget build(BuildContext context) {
     const adjustBidTextStyle = TextStyle(fontSize: 18);
     const rowPadding = 15.0;
+    int? disallowedBid = widget.round.disallowedBidForCurrentBidder();
+
+    Widget trumpCardMessage() {
+      final trumpStr = widget.round.trumpCard.symbolString();
+      const textStyle = TextStyle(fontSize: 10);
+      final children = <Widget>[];
+      if (widget.round.dealerHasTrumpCard()) {
+        if (widget.round.dealer == 0) {
+          children.add(Text("You have the trump card $trumpStr", style: textStyle));
+        }
+        else {
+          children.add(Image.asset(catImageForIndex(widget.catImageIndices[widget.round.dealer]), height: 12));
+          children.add(Text(" has the trump card $trumpStr", style: textStyle));
+        }
+      }
+      else {
+        children.add(Text("After dealing, the trump card is $trumpStr", style: textStyle));
+      }
+      return Opacity(opacity: 0.7, child: Padding(padding: const EdgeInsets.only(top: 5), child: Row(
+          mainAxisSize: MainAxisSize.min,
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: children
+      )));
+    }
 
     return Center(
         child: Transform.scale(scale: widget.layout.dialogScale(), child: Dialog(
@@ -666,33 +686,36 @@ class _BidDialogState extends State<BidDialog> {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                _paddingAll(
-                    15,
-                    const Text("Choose your bid", style: TextStyle(fontSize: 18))),
+                Padding(padding: const EdgeInsets.only(top: 15), child: Text("Trump is ${widget.round.trumpSuit.symbolChar}", style: adjustBidTextStyle)),
+                trumpCardMessage(),
+
+                const Padding(padding: EdgeInsets.only(top: 15), child: Text("Choose your bid", style: adjustBidTextStyle)),
+                if (disallowedBid != null) paddingAll(5, Text("You may not bid $disallowedBid", style: const TextStyle(fontSize: 14))),
+                const SizedBox(height: 10),
                 Row(
                     mainAxisSize: MainAxisSize.min,
                     mainAxisAlignment: MainAxisAlignment.center,
                     children: [
                       ElevatedButton(
                         onPressed: canDecrementBid() ? decrementBid : null,
-                        child: Text("–", style: adjustBidTextStyle),
+                        child: const Text("–", style: adjustBidTextStyle),
                       ),
-                      _paddingAll(
+                      paddingAll(
                           rowPadding, Text(bidAmount.toString(), style: adjustBidTextStyle)),
                       ElevatedButton(
                         onPressed: canIncrementBid() ? incrementBid : null,
-                        child: Text("+", style: adjustBidTextStyle),
+                        child: const Text("+", style: adjustBidTextStyle),
                       ),
                     ]),
-                _paddingAll(
+                paddingAll(
                     rowPadding,
                     Row(
                         mainAxisAlignment: MainAxisAlignment.center,
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           ElevatedButton(
-                            child: Text("Bid ${bidAmount == 0 ? "Nil" : bidAmount.toString()}"),
-                            onPressed: () => widget.onBid(bidAmount),
+                            onPressed: (bidAmount == disallowedBid) ? null :  () => widget.onBid(bidAmount),
+                            child: Text("Bid ${bidAmount.toString()}"),
                           ),
                         ])),
               ],
@@ -702,41 +725,16 @@ class _BidDialogState extends State<BidDialog> {
 
 class PostBidDialog extends StatelessWidget {
   final Layout layout;
-  final SpadesRound round;
+  final OhHellRound round;
   final Function() onConfirm;
 
   const PostBidDialog(
-      {Key? key, required this.layout, required this.round, required this.onConfirm})
-      : super(key: key);
+      {super.key, required this.layout, required this.round, required this.onConfirm});
 
-  String playerBidMessage() {
+  String bidMessage() {
     final playerBid = round.players[0].bid!;
-    final partnerBid = round.players[2].bid!;
-    final totalBid = playerBid + partnerBid;
-    if (totalBid == 0) {
-      return "You and your partner have both bid nil.";
-    } else if (playerBid == 0) {
-      return "Your team has bid $totalBid.\nYou bid nil.";
-    } else if (partnerBid == 0) {
-      return "Your team has bid $totalBid.\nYour partner bid nil.";
-    } else {
-      return "Your team has bid $totalBid.";
-    }
-  }
-
-  String opponentBidMessage() {
-    final westBid = round.players[1].bid!;
-    final eastBid = round.players[3].bid!;
-    final totalBid = westBid + eastBid;
-    if (totalBid == 0) {
-      return "Your opponents have both bid nil.";
-    } else if (westBid == 0) {
-      return "Your opponents have bid $totalBid.\nThe left opponent bid nil.";
-    } else if (eastBid == 0) {
-      return "Your opponents have bid $totalBid.\nThe right opponent bid nil.";
-    } else {
-      return "Your opponents have bid $totalBid.";
-    }
+    final totalBids = round.bidsInOrderMade().reduce((a, b) => a + b);
+    return "You bid $playerBid. The total of all bids is $totalBids, for ${round.numCardsPerPlayer} tricks.";
   }
 
   @override
@@ -749,11 +747,9 @@ class PostBidDialog extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             SizedBox(height: halfPadding),
-            _paddingAll(
-                halfPadding, Text(playerBidMessage(), style: textStyle, textAlign: TextAlign.left)),
-            _paddingAll(halfPadding,
-                Text(opponentBidMessage(), style: textStyle, textAlign: TextAlign.left)),
-            _paddingAll(
+            paddingAll(
+                halfPadding, Text(bidMessage(), style: textStyle, textAlign: TextAlign.left)),
+            paddingAll(
                 halfPadding,
                 ElevatedButton(
                   onPressed: onConfirm,
@@ -767,7 +763,7 @@ class PostBidDialog extends StatelessWidget {
 
 class EndOfRoundDialog extends StatelessWidget {
   final Layout layout;
-  final SpadesMatch match;
+  final OhHellMatch match;
   final Function() onContinue;
   final Function() onMainMenu;
   final List<int> catImageIndices;
@@ -783,55 +779,50 @@ class EndOfRoundDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scores = match.currentRound.pointsTaken();
+    final scores = match.currentRound.pointsTaken().map((p) => p.totalRoundPoints).toList();
     const headerFontSize = 14.0;
     const pointsFontSize = headerFontSize * 1.2;
     const cellPad = 4.0;
 
-    Widget pointsCell(Object p) => _paddingAll(cellPad,
+    Widget pointsCell(Object p) => paddingAll(cellPad,
         Text(p.toString(), textAlign: TextAlign.right, style: const TextStyle(fontSize: pointsFontSize)));
 
-    Widget headerCell(String msg) => _paddingAll(
+    Widget headerCell(String msg) => paddingAll(
         cellPad,
         Text(msg,
             textAlign: TextAlign.right,
             style: const TextStyle(fontSize: headerFontSize, fontWeight: FontWeight.bold)));
 
-    const catImageHeight = headerFontSize * 1.3;
-
-    Widget humanTeamHeaderCell() => Row(children: [
-          const Text("You", style: TextStyle(fontSize: headerFontSize, fontWeight: FontWeight.bold)),
-          const SizedBox(width: headerFontSize * 0.1),
-          const Text("/", style: TextStyle(fontSize: headerFontSize, fontWeight: FontWeight.bold)),
-          Image.asset(catImageForIndex(catImageIndices[2]), height: catImageHeight),
-        ]);
-
-    Widget opponentTeamHeaderCell() => Padding(
-        padding: const EdgeInsets.only(left: headerFontSize * 1.25),
-        child: Row(children: [
-          Image.asset(catImageForIndex(catImageIndices[1]), height: catImageHeight),
-          const Text(" /", style: TextStyle(fontSize: headerFontSize, fontWeight: FontWeight.bold)),
-          Image.asset(catImageForIndex(catImageIndices[3]), height: catImageHeight),
-        ]));
+    Widget catImageCell(int imageIndex) {
+      const imageHeight = headerFontSize * 1.3;
+      const leftPadding = headerFontSize * 1.1;
+      return Padding(
+          padding: const EdgeInsets.only(left: leftPadding),
+          child: Image.asset(catImageForIndex(imageIndex), height: imageHeight));
+    }
 
     TableRow pointsRow(String title, List<Object> points) => TableRow(children: [
-          _paddingAll(cellPad, headerCell(title)),
-          ...points.map((p) => _paddingAll(cellPad, pointsCell(p.toString())))
-        ]);
+      paddingAll(cellPad, headerCell(title)),
+      ...points.map((p) => paddingAll(cellPad, pointsCell(p.toString())))
+    ]);
 
     // Points that count up from `from` when the dialog appears.
     const countingDelay = Duration(milliseconds: 600);
     TableRow countingRow(String title, List<int> points, List<int> from, Duration delay) => TableRow(children: [
-          _paddingAll(cellPad, headerCell(title)),
-          for (int i = 0; i < points.length; i++)
-            _paddingAll(cellPad, _paddingAll(cellPad, CountingText(
-                value: points[i], from: from[i], delay: delay,
-                textAlign: TextAlign.right, style: const TextStyle(fontSize: pointsFontSize))))
-        ]);
+      paddingAll(cellPad, headerCell(title)),
+      for (int i = 0; i < points.length; i++)
+        paddingAll(cellPad, paddingAll(cellPad, CountingText(
+            value: points[i], from: from[i], delay: delay,
+            textAlign: TextAlign.right, style: const TextStyle(fontSize: pointsFontSize))))
+    ]);
 
-    String matchOverMessage() => match.winningTeam() == 0 ? "You win!" : "You lose :(";
-
-    bool anyNonzero(Iterable<int> xs) => xs.any((x) => x != 0);
+    String matchOverMessage() {
+      final p = match.winningPlayers();
+      if (p.contains(0)) {
+        return (p.length == 1) ? "You win!" : "You tied for the win!";
+      }
+      return "You lose :(";
+    }
 
     final dialog = Center(
         child: Transform.scale(scale: layout.dialogScale(), child: Dialog(
@@ -843,37 +834,33 @@ class EndOfRoundDialog extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _paddingAll(
+                    paddingAll(
                         10,
-                        Text(matchOverMessage(), style: const TextStyle(fontSize: 26))),
+                        Text(matchOverMessage(),
+                            style: const TextStyle(fontSize: 26))),
                   ],
                 ),
-              _paddingAll(
+              if (match.rules.numRoundsInMatch != null && !match.isMatchOver())
+                ...[
+                  const SizedBox(height: 15),
+                  Text("Round ${match.previousRounds.length + 1} of ${match.rules.numRoundsInMatch}"),
+                ],
+              paddingAll(
                   10,
                   Table(
                     defaultVerticalAlignment: TableCellVerticalAlignment.middle,
                     defaultColumnWidth: const IntrinsicColumnWidth(),
                     children: [
                       TableRow(children: [
-                        _paddingAll(cellPad, const SizedBox()),
-                        _paddingAll(cellPad, humanTeamHeaderCell()),
-                        _paddingAll(cellPad, opponentTeamHeaderCell()),
+                        paddingAll(cellPad, headerCell("")),
+                        paddingAll(cellPad, headerCell("You")),
+                        paddingAll(cellPad, catImageCell(catImageIndices[1])),
+                        paddingAll(cellPad, catImageCell(catImageIndices[2])),
+                        paddingAll(cellPad, catImageCell(catImageIndices[3])),
                       ]),
-                      pointsRow("Previous score", match.currentRound.initialScores),
-                      countingRow("Points from tricks",
-                          [...scores.map((s) => s.successfulBidPoints + s.failedBidPoints)], List.filled(scores.length, 0), countingDelay),
-                      if (match.rules.penalizeBags)
-                        pointsRow("Bags", [...scores.map((s) => s.overtricks)]),
-                      if (anyNonzero(scores.map((s) => s.overtrickPenalty)))
-                        pointsRow("Bag penalty", [...scores.map((s) => s.overtrickPenalty)]),
-                      if (anyNonzero(scores.map((s) => s.successfulNilPoints)))
-                        pointsRow("Nil bid made",
-                            [...scores.map((s) => s.successfulNilPoints)]),
-                      if (anyNonzero(scores.map((s) => s.failedNilPoints)))
-                        pointsRow("Nil bid failed",
-                            [...scores.map((s) => s.failedNilPoints)]),
-                      countingRow("Total score", [...scores.map((s) => s.endingMatchPoints)],
-                          match.currentRound.initialScores, countingDelay * 2.5),
+                      pointsRow("Previous", match.currentRound.initialScores),
+                      countingRow("Round score", scores, List.filled(scores.length, 0), countingDelay),
+                      countingRow("Total score", match.scores, match.currentRound.initialScores, countingDelay * 2.5),
                     ],
                   )),
               if (match.isMatchOver())
@@ -881,13 +868,13 @@ class EndOfRoundDialog extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _paddingAll(
+                    paddingAll(
                         15,
                         ElevatedButton(
                           onPressed: onContinue,
                           child: const Text("Rematch"),
                         )),
-                    _paddingAll(
+                    paddingAll(
                         15,
                         ElevatedButton(
                           onPressed: onMainMenu,
@@ -900,7 +887,7 @@ class EndOfRoundDialog extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    _paddingAll(
+                    paddingAll(
                         15,
                         ElevatedButton(
                           onPressed: onContinue,

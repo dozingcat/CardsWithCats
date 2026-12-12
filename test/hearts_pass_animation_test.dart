@@ -6,7 +6,7 @@ import 'package:cards_with_cats/common_ui.dart';
 import 'package:cards_with_cats/effects/effects.dart';
 import 'package:cards_with_cats/effects/pass_animation.dart';
 import 'package:cards_with_cats/hearts/hearts.dart';
-import 'package:cards_with_cats/hearts_ui.dart';
+import 'package:cards_with_cats/hearts/hearts_ui.dart';
 import 'package:cards_with_cats/soundeffects.dart';
 import 'package:cards_with_cats/stats/stats_store.dart';
 import 'package:flutter/material.dart';

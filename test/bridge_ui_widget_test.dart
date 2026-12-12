@@ -1,7 +1,7 @@
 import 'dart:math';
 
 import 'package:cards_with_cats/bridge/bridge.dart';
-import 'package:cards_with_cats/bridge_ui.dart';
+import 'package:cards_with_cats/bridge/bridge_ui.dart';
 import 'package:cards_with_cats/cards/card.dart';
 import 'package:cards_with_cats/common_ui.dart';
 import 'package:flutter/material.dart';

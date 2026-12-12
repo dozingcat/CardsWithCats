@@ -4,7 +4,7 @@ import 'dart:math';
 import 'package:cards_with_cats/common_ui.dart';
 import 'package:cards_with_cats/soundeffects.dart';
 import 'package:cards_with_cats/spades/spades.dart';
-import 'package:cards_with_cats/spades_ui.dart';
+import 'package:cards_with_cats/spades/spades_ui.dart';
 import 'package:cards_with_cats/stats/stats_store.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';

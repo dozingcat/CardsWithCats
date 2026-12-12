@@ -9,7 +9,7 @@ import 'package:cards_with_cats/effects/effects.dart';
 import 'package:cards_with_cats/rook/rook.dart';
 import 'package:cards_with_cats/rook/rook_ai.dart';
 import 'package:cards_with_cats/rook/rook_stats.dart';
-import 'package:cards_with_cats/rook_ui.dart';
+import 'package:cards_with_cats/rook/rook_ui.dart';
 import 'package:cards_with_cats/soundeffects.dart';
 import 'package:cards_with_cats/stats/stats_store.dart';
 import 'package:cards_with_cats/stats_dialog.dart';

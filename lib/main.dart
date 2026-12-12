@@ -17,23 +17,23 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import 'bridge/bridge.dart';
-import 'bridge_ui.dart';
+import 'bridge/bridge_ui.dart';
 import 'common.dart';
 import 'hearts/hearts.dart';
 import 'ohhell/ohhell.dart';
-import 'ohhell_ui.dart';
+import 'ohhell/ohhell_ui.dart';
 import 'rook/rook.dart';
-import 'rook_ui.dart';
+import 'rook/rook_ui.dart';
 import 'five_hundred/five_hundred.dart';
-import 'five_hundred_ui.dart';
+import 'five_hundred/five_hundred_ui.dart';
 import 'spades/spades.dart';
 
 import 'common_ui.dart';
 import 'effects/debug_panel.dart';
 import 'effects/effects.dart';
 import 'card_images.dart';
-import 'hearts_ui.dart';
-import 'spades_ui.dart';
+import 'hearts/hearts_ui.dart';
+import 'spades/spades_ui.dart';
 
 const appTitle = "Cards With Cats";
 const appVersion = "1.6.1";
