@@ -77,12 +77,13 @@ void main() {
       final effects = EffectsController();
       expect(effects.cardEffectPauseMillis, 0);
       effects.cardBurst(1, CardEffect.trumped);
+      final pause = EffectsController.pauseAfterCardEffect.inMilliseconds;
       // The pause is in real time, so it may have started to run down.
-      expect(effects.cardEffectPauseMillis, inInclusiveRange(900, 1000));
+      expect(effects.cardEffectPauseMillis, inInclusiveRange(pause - 100, pause));
       // Slowed down along with the effects.
       timeDilation = 4;
       effects.cardBurst(1, CardEffect.trumped);
-      expect(effects.cardEffectPauseMillis, inInclusiveRange(3900, 4000));
+      expect(effects.cardEffectPauseMillis, inInclusiveRange(4 * pause - 100, 4 * pause));
       timeDilation = 1;
       effects.clear();
       await tester.pump(const Duration(seconds: 3));
@@ -289,17 +290,38 @@ void main() {
     testWidgets("A forced celebration is shown once, for the chosen cat", (tester) async {
       final effects = EffectsController();
       await pumpWithEffects(tester, effects, (layout) => const SizedBox());
-      expect(effects.celebrateForcedRoundEnd([0, 1, 2, 3], delay: Duration.zero), false);
+      expect(effects.celebrateForcedRoundEnd([0, 1, 2, 3], delay: Duration.zero), isNull);
       effects.forceRoundCelebration(RoundCelebration.nilMade, player: 2);
-      expect(effects.celebrateForcedRoundEnd([0, 3, 1, 2], delay: Duration.zero), true);
+      expect(effects.celebrateForcedRoundEnd([0, 3, 1, 2], delay: Duration.zero), EffectsController.celebrationDuration);
       expect(effects.forcedRoundCelebration, isNull);
       await tester.pump(const Duration(milliseconds: 800));
       expect(find.text("Nil made!"), findsWidgets);
       final catImage = find.byWidgetPredicate((w) => w is Image && w.image is AssetImage &&
           (w.image as AssetImage).assetName == catImageForIndex(1));
       expect(catImage, findsOneWidget);
-      expect(effects.celebrateForcedRoundEnd([0, 1, 2, 3], delay: Duration.zero), false);
+      expect(effects.celebrateForcedRoundEnd([0, 1, 2, 3], delay: Duration.zero), isNull);
       await tester.pump(const Duration(seconds: 4));
+    });
+
+    testWidgets("Celebrations say how long until they're over", (tester) async {
+      final effects = EffectsController();
+      const delay = Duration(seconds: 1);
+      expect(effects.celebrateRound(RoundCelebration.slam, delay: delay), delay + EffectsController.celebrationDuration);
+      expect(effects.celebrateRound(RoundCelebration.bidMade, delay: delay), delay + EffectsController.bidMadeDuration);
+      var ran = false;
+      effects.runAfter(const Duration(seconds: 2), () => ran = true);
+      await tester.pump(const Duration(milliseconds: 1900));
+      expect(ran, false);
+      await tester.pump(const Duration(milliseconds: 200));
+      expect(ran, true);
+      // Cancelled by clearing.
+      ran = false;
+      effects.runAfter(const Duration(seconds: 1), () => ran = true);
+      effects.clear();
+      await tester.pump(const Duration(seconds: 2));
+      expect(ran, false);
+      expect(EffectsController(enabled: false).celebrateRound(RoundCelebration.slam), Duration.zero);
+      await tester.pump(const Duration(seconds: 5));
     });
 
     testWidgets("The panel plays celebrations and forces them at round end", (tester) async {

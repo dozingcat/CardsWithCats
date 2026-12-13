@@ -78,6 +78,10 @@ class EffectsController extends ChangeNotifier {
     _after(delay, () => onSound?.call(sound));
   }
 
+  // Runs `fn` after `delay`, scaled by `timeDilation` like the effects, unless
+  // cancelled by `clear`. For things that should wait for an effect to end.
+  void runAfter(Duration delay, void Function() fn) => _after(delay, fn);
+
   // Shows the effect after `delay`, for `duration`.
   void add(EffectBuilder builder, {required Duration duration, Duration delay = Duration.zero}) {
     if (!enabled) {
@@ -219,6 +223,8 @@ class EffectsController extends ChangeNotifier {
 
   // A banner with a title, optionally with a cat image, and particles behind
   // it, for big events like shooting the moon or making a slam.
+  static const celebrationDuration = Duration(milliseconds: 3800);
+
   void celebrate({
     String? title,
     int? catImageIndex,
@@ -226,7 +232,7 @@ class EffectsController extends ChangeNotifier {
     Color color = const Color(0xFFFFC107),
     Duration delay = Duration.zero,
   }) {
-    const duration = Duration(milliseconds: 3800);
+    const duration = celebrationDuration;
     add((context, layout) => Stack(children: [
           if (style == Celebration.stars) const Positioned.fill(child: _NightSky(duration: duration)),
           Positioned.fill(child: ParticleField(spawn: (rng) => switch (style) {
@@ -248,8 +254,12 @@ class EffectsController extends ChangeNotifier {
 
   // The end of round celebrations, shared by the games and the debug panel.
   // `catImageIndex` is the cat who did it, or null if it was the human
-  // player (or a team).
-  void celebrateRound(RoundCelebration kind, {int? catImageIndex, Duration delay = Duration.zero}) {
+  // player (or a team). Returns how long until it's over, counting `delay`, or
+  // zero if effects are off.
+  Duration celebrateRound(RoundCelebration kind, {int? catImageIndex, Duration delay = Duration.zero}) {
+    if (!enabled) {
+      return Duration.zero;
+    }
     if (kind.sound case final sound?) {
       playSound(sound, delay: delay);
     }
@@ -272,7 +282,7 @@ class EffectsController extends ChangeNotifier {
         );
       case RoundCelebration.bidMade:
         // Sparkles above the human player's hand.
-        particles((rng, layout) {
+        particles(duration: bidMadeDuration, (rng, layout) {
           final handArea = AiPlayerImage.playerRect(layout, 0);
           final scale = layout.playerHeight * 2.5;
           return [
@@ -293,7 +303,10 @@ class EffectsController extends ChangeNotifier {
       case RoundCelebration.matchWon:
         celebrate(style: Celebration.confetti, delay: delay);
     }
+    return delay + (kind == RoundCelebration.bidMade ? bidMadeDuration : celebrationDuration);
   }
+
+  static const bidMadeDuration = Duration(seconds: 3);
 
   // For testing with the debug panel: the celebration to show at the end of
   // the next round, regardless of what happened. `forcedCelebrationPlayer` is
@@ -311,18 +324,18 @@ class EffectsController extends ChangeNotifier {
 
   // Games call this when a round ends, before their own celebrations. If one
   // was forced from the debug panel, shows it and returns true, and the game
-  // should skip its own.
-  bool celebrateForcedRoundEnd(List<int> catImageIndices, {required Duration delay}) {
+  // should skip its own. Returns how long until it's over, or null if there
+  // wasn't one.
+  Duration? celebrateForcedRoundEnd(List<int> catImageIndices, {required Duration delay}) {
     final forced = _forcedRoundCelebration;
     if (forced == null || !enabled) {
-      return false;
+      return null;
     }
     _forcedRoundCelebration = null;
     notifyListeners();
     final player = _forcedCelebrationPlayer;
-    celebrateRound(forced,
+    return celebrateRound(forced,
         catImageIndex: (player == 0 || player >= catImageIndices.length) ? null : catImageIndices[player], delay: delay);
-    return true;
   }
 
   @override

@@ -559,32 +559,55 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
     }
   }
 
-  // Fireworks when your side makes a slam, and confetti for winning the
-  // match, shown as the end of round dialog appears.
   // When round end celebrations start, after the last trick is taken.
   static const _celebrationDelay = Duration(milliseconds: 1100);
 
-  void _celebrateIfRoundOver() {
+  // Updates the cats' moods after a trick, and celebrates if the round is
+  // over. The moods and their sounds wait until any celebration is done, so
+  // they don't compete with it.
+  void _updateMoodsAndCelebrate() {
+    final celebration = _celebrateIfRoundOver();
+    if (celebration <= Duration.zero) {
+      _updateMoodsAfterTrick();
+      _playSoundsForMoods();
+      return;
+    }
+    playerMoods.clear();
+    final roundAtEnd = round;
+    Effects.of(context)?.runAfter(celebration, () {
+      // Not if the next round has started, or a new match.
+      if (mounted && identical(roundAtEnd, round)) {
+        _updateMoodsAfterTrick();
+        _playSoundsForMoods();
+      }
+    });
+  }
+
+  // Fireworks when your side makes a slam, and confetti for winning the
+  // match, shown as the end of round dialog appears.
+  // Returns how long until the celebration is over, or zero if there isn't one.
+  Duration _celebrateIfRoundOver() {
     final effects = Effects.of(context);
     final contract = round.contract;
     if (effects == null || !round.isOver() || contract == null) {
-      return;
+      return Duration.zero;
     }
-    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay)) {
-      return;
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay) case final forced?) {
+      return forced;
     }
     // At the end of the match, only celebrate winning it, and nothing if you lost.
     if (match.isMatchOver()) {
       if (match.winningTeam() == 0) {
-        effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
+        return effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
       }
-      return;
+      return Duration.zero;
     }
     final madeContract = round.numTricksWonByDeclarer() >= contract.bid.numTricksRequired;
     if (contract.declarer % 2 == 0 && madeContract && (contract.bid.isSlam || contract.bid.isGrandSlam)) {
-      effects.celebrateRound(contract.bid.isGrandSlam ? RoundCelebration.grandSlam : RoundCelebration.slam,
+      return effects.celebrateRound(contract.bid.isGrandSlam ? RoundCelebration.grandSlam : RoundCelebration.slam,
           delay: _celebrationDelay);
     }
+    return Duration.zero;
   }
 
   void _trickCardAnimationFinished() {
@@ -597,10 +620,8 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
     } else {
       setState(() {
         animationMode = AnimationMode.movingTrickToWinner;
-        _updateMoodsAfterTrick();
-        _playSoundsForMoods();
       });
-      _celebrateIfRoundOver();
+      _updateMoodsAndCelebrate();
     }
   }
 
@@ -627,9 +648,7 @@ class BridgeMatchState extends State<BridgeMatchDisplay> {
       isClaimingRemainingTricks = false;
     });
     widget.saveMatchFn(match);
-    _updateMoodsAfterTrick();
-    _playSoundsForMoods();
-    _celebrateIfRoundOver();
+    _updateMoodsAndCelebrate();
     // Safety net only: the replay normally started at the round's
     // beginning and must not be restarted if it's running or done.
     if (!duplicateRound.isOver() && _runningDuplicate == null) {
