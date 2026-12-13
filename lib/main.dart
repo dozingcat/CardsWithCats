@@ -36,7 +36,7 @@ import 'hearts/hearts_ui.dart';
 import 'spades/spades_ui.dart';
 
 const appTitle = "Cards With Cats";
-const appVersion = "1.6.1";
+const appVersion = "1.7.0";
 const appLegalese = "© 2022-2026 Brian Nenninger";
 
 const gameBackgroundColor = Color.fromRGBO(180, 216, 180, 1);

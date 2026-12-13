@@ -1,2 +1,2 @@
-Play Hearts, Spades, and duplicate bridge with cat opponents and partners
+Play Hearts, Spades, duplicate bridge, and other games with cat opponents and partners
 
