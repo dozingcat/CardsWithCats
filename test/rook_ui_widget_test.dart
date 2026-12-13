@@ -83,15 +83,18 @@ Future<RookMatch Function()> pumpRookMatch(WidgetTester tester, Random rng, Rook
 
 // Plays a round with seed 6, where the human bids 70 and the human's team
 // takes every point because the opponents play their weakest cards. Returns
-// the celebration sounds played at the end of the round.
-Future<List<EffectSound>> playCleanSweepRound(WidgetTester tester, List<int> initialScores) async {
+// the celebration sounds played at the end of the round, and the cats' moods
+// while the celebration is going and after it's done.
+Future<({List<EffectSound> sounds, Map<int, Mood> moodsDuring, Map<int, Mood> moodsAfter})> playCleanSweepRound(
+    WidgetTester tester, List<int> initialScores) async {
   final rng = Random(6);
   int strength(PlayingCard c, RookRound round) =>
       pointsForCard(c, round.rules) * 100 + (c is SuitedCard ? c.rank.index : 50);
   List<PlayingCard> weakestFirst(RookRound round) =>
       [...round.legalPlaysForCurrentPlayer()]..sort((a, b) => strength(a, round) - strength(b, round));
   final effects = EffectsController();
-  final getMatch = await pumpRookMatch(tester, rng, RookAiFunctions(
+  final moods = PlayerMoodController();
+  final getMatch = await pumpRookMatch(tester, rng, moods: moods, RookAiFunctions(
     chooseBid: (args) => null,
     chooseDiscardsAndTrump: (round) => chooseDiscardsAndTrump(round, rng),
     // The partner plays their strongest card and the opponents their weakest.
@@ -127,10 +130,13 @@ Future<List<EffectSound>> playCleanSweepRound(WidgetTester tester, List<int> ini
   expect(round.teamPointsTaken()[1], 0);
   sounds.clear();
   await pumpFor(tester, 1500);
-  final result = sounds.where((s) => s == EffectSound.celebration || s == EffectSound.victory).toList();
-  // Let the celebrations finish.
-  await pumpFor(tester, 6000);
-  return result;
+  final celebrationSounds = sounds.where((s) => s == EffectSound.celebration || s == EffectSound.victory).toList();
+  final moodsDuring = Map.of(moods.moods);
+  // The celebration ends 4.9 seconds after the last card's animation.
+  await pumpFor(tester, 4000);
+  final moodsAfter = Map.of(moods.moods);
+  await pumpFor(tester, 1500);
+  return (sounds: celebrationSounds, moodsDuring: moodsDuring, moodsAfter: moodsAfter);
 }
 
 void main() {
@@ -587,13 +593,18 @@ void main() {
   });
 
   testWidgets("A clean sweep is celebrated during the match", (tester) async {
-    final sounds = await playCleanSweepRound(tester, [0, 0]);
-    expect(sounds, [EffectSound.celebration]);
+    final result = await playCleanSweepRound(tester, [0, 0]);
+    expect(result.sounds, [EffectSound.celebration]);
+    // The cats' moods wait until the celebration is over.
+    expect(result.moodsDuring, isEmpty);
+    expect(result.moodsAfter, {2: Mood.happy});
   });
 
   testWidgets("Winning the match is celebrated instead of the round", (tester) async {
-    final sounds = await playCleanSweepRound(tester, [250, 0]);
-    expect(sounds, [EffectSound.victory]);
+    final result = await playCleanSweepRound(tester, [250, 0]);
+    expect(result.sounds, [EffectSound.victory]);
+    expect(result.moodsDuring, isEmpty);
+    expect(result.moodsAfter, {1: Mood.mad, 2: Mood.veryHappy, 3: Mood.mad});
   });
 
   testWidgets("Stats are recorded once when the round and match end", (tester) async {

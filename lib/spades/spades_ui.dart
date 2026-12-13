@@ -309,35 +309,58 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     }
   }
 
-  // Celebrations for making nil and winning the match, shown as the end of
-  // round dialog appears.
   // When round end celebrations start, after the last trick is taken.
   static const _celebrationDelay = Duration(milliseconds: 1100);
 
-  void _celebrateIfRoundOver() {
-    final effects = Effects.of(context);
-    if (effects == null || !round.isOver()) {
+  // Updates the cats' moods after a trick, and celebrates if the round is
+  // over. The moods and their sounds wait until any celebration is done, so
+  // they don't compete with it.
+  void _updateMoodsAndCelebrate() {
+    final celebration = _celebrateIfRoundOver();
+    if (celebration <= Duration.zero) {
+      _updateMoodsAfterTrick();
+      _playSoundsForMoods();
       return;
     }
-    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay)) {
-      return;
+    playerMoods.clear();
+    final roundAtEnd = round;
+    Effects.of(context)?.runAfter(celebration, () {
+      // Not if the next round has started, or a new match.
+      if (mounted && identical(roundAtEnd, round)) {
+        _updateMoodsAfterTrick();
+        _playSoundsForMoods();
+      }
+    });
+  }
+
+  // Celebrations for making nil and winning the match, shown as the end of
+  // round dialog appears.
+  // Returns how long until the celebration is over, or zero if there isn't one.
+  Duration _celebrateIfRoundOver() {
+    final effects = Effects.of(context);
+    if (effects == null || !round.isOver()) {
+      return Duration.zero;
+    }
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay) case final forced?) {
+      return forced;
     }
     // At the end of the match, only celebrate winning it, and nothing if you lost.
     if (match.isMatchOver()) {
       if (match.winningTeam() == 0) {
-        effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
+        return effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
       }
-      return;
+      return Duration.zero;
     }
-    // You and your partner can both make nil, so they're shown in turn.
-    var delay = _celebrationDelay;
-    for (final p in const [0, 2]) {
-      if (round.players[p].bid == 0 && !round.previousTricks.any((t) => t.winner == p)) {
-        effects.celebrateRound(RoundCelebration.nilMade,
-            catImageIndex: p == 0 ? null : widget.catImageIndices[p], delay: delay);
-        delay += const Duration(milliseconds: 3000);
-      }
+    // If you and your partner both made nil, it's only shown for you.
+    bool madeNil(int p) => round.players[p].bid == 0 && !round.previousTricks.any((t) => t.winner == p);
+    if (madeNil(0)) {
+      return effects.celebrateRound(RoundCelebration.nilMade, delay: _celebrationDelay);
     }
+    if (madeNil(2)) {
+      return effects.celebrateRound(RoundCelebration.nilMade,
+          catImageIndex: widget.catImageIndices[2], delay: _celebrationDelay);
+    }
+    return Duration.zero;
   }
 
   void _trickCardAnimationFinished() {
@@ -350,10 +373,8 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     } else {
       setState(() {
         animationMode = AnimationMode.movingTrickToWinner;
-        _updateMoodsAfterTrick();
-        _playSoundsForMoods();
       });
-      _celebrateIfRoundOver();
+      _updateMoodsAndCelebrate();
     }
   }
 
@@ -368,9 +389,7 @@ class _SpadesMatchState extends State<SpadesMatchDisplay> {
     });
     widget.saveMatchFn(match);
     _updateStatsIfMatchOrRoundOver();
-    _updateMoodsAfterTrick();
-    _playSoundsForMoods();
-    _celebrateIfRoundOver();
+    _updateMoodsAndCelebrate();
   }
 
   void _trickToWinnerAnimationFinished() {
