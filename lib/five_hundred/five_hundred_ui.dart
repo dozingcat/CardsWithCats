@@ -379,29 +379,52 @@ class FiveHundredMatchState extends State<FiveHundredMatchDisplay> {
     }
   }
 
-  // A celebration when your team takes every trick, and confetti for winning the
-  // match, shown as the end of round dialog appears.
   // When round end celebrations start, after the last trick is taken.
   static const _celebrationDelay = Duration(milliseconds: 1100);
 
-  void _celebrateIfRoundOver() {
-    final effects = Effects.of(context);
-    if (effects == null || !round.isOver() || round.isPassedOut()) {
+  // Updates the cats' moods after a trick, and celebrates if the round is
+  // over. The moods and their sounds wait until any celebration is done, so
+  // they don't compete with it.
+  void _updateMoodsAndCelebrate() {
+    final celebration = _celebrateIfRoundOver();
+    if (celebration <= Duration.zero) {
+      _updateMoodsAfterTrick();
+      _playSoundsForMoods();
       return;
     }
-    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay)) {
-      return;
+    playerMoods.clear();
+    final roundAtEnd = round;
+    Effects.of(context)?.runAfter(celebration, () {
+      // Not if the next round has started, or a new match.
+      if (mounted && identical(roundAtEnd, round)) {
+        _updateMoodsAfterTrick();
+        _playSoundsForMoods();
+      }
+    });
+  }
+
+  // A celebration when your team takes every trick, and confetti for winning the
+  // match, shown as the end of round dialog appears.
+  // Returns how long until the celebration is over, or zero if there isn't one.
+  Duration _celebrateIfRoundOver() {
+    final effects = Effects.of(context);
+    if (effects == null || !round.isOver() || round.isPassedOut()) {
+      return Duration.zero;
+    }
+    if (effects.celebrateForcedRoundEnd(widget.catImageIndices, delay: _celebrationDelay) case final forced?) {
+      return forced;
     }
     // At the end of the match, only celebrate winning it, and nothing if you lost.
     if (match.isMatchOver()) {
       if (match.winningTeam() == 0) {
-        effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
+        return effects.celebrateRound(RoundCelebration.matchWon, delay: _celebrationDelay);
       }
-      return;
+      return Duration.zero;
     }
     if (round.tricksTakenByTeam()[0] == numTricksPerRound) {
-      effects.celebrateRound(RoundCelebration.slam, delay: _celebrationDelay);
+      return effects.celebrateRound(RoundCelebration.slam, delay: _celebrationDelay);
     }
+    return Duration.zero;
   }
 
   void _trickCardAnimationFinished() {
@@ -414,10 +437,8 @@ class FiveHundredMatchState extends State<FiveHundredMatchDisplay> {
     } else {
       setState(() {
         animationMode = AnimationMode.movingTrickToWinner;
-        _updateMoodsAfterTrick();
-        _playSoundsForMoods();
       });
-      _celebrateIfRoundOver();
+      _updateMoodsAndCelebrate();
     }
   }
 
@@ -432,9 +453,7 @@ class FiveHundredMatchState extends State<FiveHundredMatchDisplay> {
     });
     widget.saveMatchFn(match);
     _updateStatsIfMatchOrRoundOver();
-    _updateMoodsAfterTrick();
-    _playSoundsForMoods();
-    _celebrateIfRoundOver();
+    _updateMoodsAndCelebrate();
   }
 
   void _trickToWinnerAnimationFinished() {
