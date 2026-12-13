@@ -1,0 +1,1 @@
+- Animated effects for game events (trumping, breaking hearts, shooting the moon, etc) and winning a match.

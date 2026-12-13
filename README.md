@@ -14,4 +14,4 @@ If you're building on Android, you'll need to specify the "std" [build flavor](h
      height="80">](https://play.google.com/store/apps/details?id=com.dozingcatsoftware.cardswithcats)
 
 ### Credits
-Special thanks to Boojie, Ginger, and Sauerkraut for sound effects. Full credits in `about.md`.
+Special thanks to Boojie, Ginger, and Sauerkraut for sound effects. Full credits in `assets/doc/about.md`
