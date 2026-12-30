@@ -314,8 +314,12 @@ consulted.
 - Sandwich/balancing seat with both opponents bidding: over a raised suit,
   sound overcalls and takeout doubles; over two different suits, a double
   showing 4+ in both unbid suits, a notrump overcall with both stoppers, or
-  a sound suit overcall; over a notrump response (e.g. 1C-P-1NT), sound
-  overcalls and a takeout double of the opening suit.
+  a sound suit overcall; over a 1NT response, sound overcalls and a
+  takeout double of the opening suit; over a 2NT response, overcalls with a
+  good 5-card suit (two of the top three honors) or 6+ cards, and a double
+  with 17+ HCP; over a 3NT
+  response, only a penalty double (17+ HCP and a stopper in the opening
+  suit), which partner leaves in.
 - Responder's second call in competition: after a negative double, opener's
   rebid is passed with a minimum, invited with 10-12, and raised to game
   with 13+; natural-bid sequences reuse the uncontested continuation logic
