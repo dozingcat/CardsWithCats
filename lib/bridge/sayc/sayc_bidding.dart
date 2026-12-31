@@ -7844,10 +7844,35 @@ List<SaycRule> sandwichActionRules(ContractBid firstBid, ContractBid secondBid) 
   final over = secondBid;
   final rules = <SaycRule>[];
 
+  if (secondBid.trump == null && secondBid.count >= 3) {
+    // Responder bid a notrump game or higher. That shows a strong hand (over
+    // a weak opening too), so partner can't have enough for us to compete at
+    // the four level. A double is for penalties.
+    return [
+      if (secondBid.count == 3)
+        SaycRule(
+          BidAction.double(),
+          BidMeaning(
+            description: "Penalty double of 3NT: 17+ HCP with "
+                "a ${_suitNames[firstSuit]} stopper",
+            hcp: const Range(low: 17),
+          ),
+          require: (h) => h.hasStopper(firstSuit),
+        ),
+      SaycRule(
+        BidAction.pass(),
+        BidMeaning(description: "Defending their notrump contract"),
+      ),
+    ];
+  }
+
   if (secondBid.trump == null) {
-    // Responder bid notrump: only the opening suit is really "theirs", so
-    // act as over one suit, a level higher.
+    // Responder bid 1NT or 2NT: only the opening suit is really "theirs", so
+    // act as over one suit, a level higher. 2NT shows game interest or
+    // better, so competing over it needs more: a good suit or six cards to
+    // overcall, and a very strong hand to double.
     final theirSuit = firstSuit;
+    final over2nt = secondBid.count == 2;
     for (final s in Suit.values) {
       if (s == theirSuit) continue;
       final level = cheapestLevel(s, over);
@@ -7856,7 +7881,8 @@ List<SaycRule> sandwichActionRules(ContractBid firstBid, ContractBid secondBid) 
         BidAction.contract(level, s),
         BidMeaning(
           description: "Overcall over their notrump response: "
-              "5+ ${_suitNames[s]}, opening values",
+              "${over2nt ? 'good 5-card or 6+' : '5+'} ${_suitNames[s]}, "
+              "opening values",
           totalPoints: const Range(low: 13),
           suitLengths: {s: const Range(low: 5)},
         ),
@@ -7864,21 +7890,26 @@ List<SaycRule> sandwichActionRules(ContractBid firstBid, ContractBid secondBid) 
         require: (h) =>
             h.totalPoints >= 13 &&
             h.hcp <= 17 &&
-            _overcallSuitChoice(h, {theirSuit}) == s,
+            _overcallSuitChoice(h, {theirSuit}) == s &&
+            (!over2nt || h.count(s) >= 6 || h.topHonorCount(s) >= 2),
       ));
     }
     rules.addAll([
       SaycRule(
         BidAction.double(),
         BidMeaning(
-          description: "Takeout of the opening suit "
-              "(support for the unbid suits, or 17+ any shape)",
-          totalPoints: const Range(low: 13),
+          description: over2nt
+              ? "Takeout of the opening suit: 17+ HCP, any shape"
+              : "Takeout of the opening suit "
+                  "(support for the unbid suits, or 17+ any shape)",
+          hcp: over2nt ? const Range(low: 17) : const Range(),
+          totalPoints: over2nt ? const Range(low: 17) : const Range(low: 13),
           artificial: true,
         ),
         ignoreInfo: true,
         require: (h) =>
-            (h.totalPoints >= 13 &&
+            (!over2nt &&
+                h.totalPoints >= 13 &&
                 h.count(theirSuit) <= 2 &&
                 Suit.values
                     .where((s) => s != theirSuit)
@@ -9172,6 +9203,12 @@ List<SaycRule>? _defenderRules(_Auction a) {
       if (openBid.trump == null && openBid.count == 1) {
         // Partner's double of their 1NT opening is penalty, not takeout.
         return oneNtDoubleAdvanceRules(last == openBid ? null : last);
+      }
+      final doubled = a.lastBid(a.firstActionIndex(2));
+      if (doubled == last && last.trump == null && last.count >= 3) {
+        // Partner doubled their notrump game: penalty, see
+        // [sandwichActionRules].
+        return _passOnly("Leaving the penalty double in");
       }
       return advanceDoubleRules(openBid, last, a.back(1).isPass,
           redoubled: a.back(1).isRedouble);

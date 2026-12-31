@@ -2414,6 +2414,39 @@ void main() {
           "Pass");
     });
 
+    test("sandwich seat over a 2NT response", () {
+      for (final open in ["1D", "2D"]) {
+        final h = [open, "pass", "2NT"];
+        // A weak five-card suit or takeout shape isn't enough.
+        expect(openingBid("J7654", "AQ32", "2", "AJ4", history: h), "Pass");
+        expect(openingBid("KQ32", "KQ42", "2", "KJ52", history: h), "Pass");
+        // A good five-card suit or a six-card suit is.
+        expect(openingBid("AKJ76", "AQ3", "32", "J54", history: h), "3S");
+        expect(openingBid("J76543", "AQ3", "2", "AJ4", history: h), "3S");
+        // Very strong hands still double.
+        expect(openingBid("KJ2", "AQJ2", "A2", "KQ43", history: h), "Double");
+      }
+    });
+
+    test("sandwich seat over a 3NT response", () {
+      for (final open in ["1D", "2D", "3D"]) {
+        final h = [open, "pass", "3NT"];
+        // Takeout shape or a five-card suit isn't enough to compete.
+        expect(openingBid("J7654", "AQ32", "2", "AJ4", history: h), "Pass");
+        expect(openingBid("AKJ76", "AQ3", "32", "J54", history: h), "Pass");
+        // A strong hand doubles for penalty, if their suit won't run.
+        expect(openingBid("KJ2", "AQJ2", "A2", "KQ43", history: h), "Double");
+        expect(openingBid("KJ2", "AQJ2", "32", "AKQ3", history: h), "Pass");
+        // Partner leaves the double in.
+        final doubled = [...h, "X", "pass"];
+        expect(openingBid("Q9832", "854", "2", "9876", history: doubled), "Pass");
+      }
+      expect(
+          openingBid("J7654", "AQ32", "2", "AJ4",
+              history: ["2D", "pass", "4NT"]),
+          "Pass");
+    });
+
     test("responder's second call after a negative double", () {
       final h = ["1D", "1S", "X", "pass", "2H", "pass"];
       expect(openingBid("432", "KQ32", "Q32", "J32", history: h), "Pass");
