@@ -312,9 +312,10 @@ consulted.
   double with at most two of their suit, a 6-card suit rebid, 1NT with
   18-19 and a stopper, a second suit, or a (possibly trap) pass.
 - Sandwich/balancing seat with both opponents bidding: over a raised suit,
-  sound overcalls and takeout doubles; over two different suits, a double
-  showing 4+ in both unbid suits, a notrump overcall with both stoppers, or
-  a sound suit overcall; over a 1NT response, sound overcalls and a
+  sound overcalls, and takeout doubles if the raise can be weak (not over a
+  limit raise, or a weak opening raised to game; 15+ HCP over 1M-P-4M);
+  over two different suits, a double showing 4+ in both unbid suits, a
+  notrump overcall with both stoppers, or a sound suit overcall; over a 1NT response, sound overcalls and a
   takeout double of the opening suit; over a 2NT response, overcalls with a
   good 5-card suit (two of the top three honors) or 6+ cards, and a double
   with 17+ HCP; over a 3NT

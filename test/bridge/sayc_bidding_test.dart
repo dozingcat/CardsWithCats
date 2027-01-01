@@ -2399,6 +2399,27 @@ void main() {
           "Pass");
     });
 
+    test("sandwich seat takeout double depends on the strength of a raise", () {
+      String bid(List<String> history) =>
+          openingBid("4", "KQ43", "KJ32", "KJ32", history: history);
+      // The raise can be weak.
+      expect(bid(["1S", "pass", "2S"]), "Double");
+      expect(bid(["2S", "pass", "3S"]), "Double");
+      // Over a preemptive raise to game, a double needs 15+ HCP.
+      final game = ["1S", "pass", "4S"];
+      expect(bid(game), "Pass");
+      expect(openingBid("4", "KQ43", "KQ32", "KJ32", history: game), "Pass");
+      expect(openingBid("4", "KQ43", "KQ32", "KQ32", history: game), "Double");
+      // The raise shows values.
+      expect(bid(["1S", "pass", "3S"]), "Pass");
+      expect(bid(["2S", "pass", "4S"]), "Pass");
+      expect(bid(["3S", "pass", "4S"]), "Pass");
+      // Even a very strong hand passes.
+      expect(
+          openingBid("42", "AKQ3", "KQ32", "AJ2", history: ["2S", "pass", "4S"]),
+          "Pass");
+    });
+
     test("sandwich seat over a 1NT response", () {
       expect(
           openingBid("4", "AKJ432", "AJ5", "432",
