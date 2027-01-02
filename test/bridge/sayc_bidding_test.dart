@@ -2420,6 +2420,21 @@ void main() {
           "Pass");
     });
 
+    test("advancing a double of a preemptive raise to 4S", () {
+      final h = ["1S", "pass", "4S", "X", "pass"];
+      // No five-card suit: leave the double in, whatever the strength.
+      expect(openingBid("32", "J432", "9843", "852", history: h), "Pass");
+      expect(openingBid("2", "QJ32", "K843", "Q852", history: h), "Pass");
+      // With one, bid it.
+      expect(openingBid("32", "QJ932", "843", "852", history: h), "5H");
+      expect(openingBid("32", "J32", "843", "K9852", history: h), "5C");
+      // Over 4H there's room to bid 4S.
+      expect(
+          openingBid("J432", "32", "9843", "852",
+              history: ["1H", "pass", "4H", "X", "pass"]),
+          "4S");
+    });
+
     test("sandwich seat over a 1NT response", () {
       expect(
           openingBid("4", "AKJ432", "AJ5", "432",

@@ -6437,6 +6437,28 @@ List<SaycRule> advanceDoubleRules(
           h.hcp >= minHcp &&
           strongTrumpHolding(h, theirSuit, highLevel: highLevel),
     ));
+    if (theirOpening == ContractBid(1, Suit.spades) &&
+        over == ContractBid(4, Suit.spades)) {
+      // After 1S-P-4S-X-P, bidding means the five level, usually in a poor
+      // fit without a five-card suit. In self-play scored double dummy,
+      // passing was slightly better with those hands (and much better if
+      // they double us when we go down), and worse with a longer suit.
+      // Over 4H, bidding 4S is cheap enough that it's better than passing.
+      rules.add(SaycRule(
+        BidAction.pass(),
+        BidMeaning(
+          description:
+              "Leaving the double in: no five-card suit to bid at the five level",
+          suitLengths: {
+            for (final s in Suit.values)
+              if (s != theirSuit) s: const Range(high: 4),
+          },
+        ),
+        ignoreInfo: true,
+        require: (h) => Suit.values
+            .every((s) => s == theirSuit || h.count(s) <= 4),
+      ));
+    }
   }
   if (!forced && !redoubled) {
     rules.add(SaycRule(

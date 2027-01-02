@@ -279,7 +279,8 @@ consulted.
   double there needs 18+.
 - Advancing a forced takeout double includes the penalty pass: with 4+
   trumps (5+ HCP among them) and 8+ HCP, the double is converted rather
-  than advanced. Advances never jump past game; a takeout double is
+  than advanced. After 1S-P-4S-X-P, the double is also left in with no
+  five-card suit to bid. Advances never jump past game; a takeout double is
   answered in the best unbid suit (0-8 cheap, 9-11 jump, 12+ game);
   overcalls are raised with 3+ support on the 6-10/11-12/13+ ladder (13+
   without a stopper for notrump raises a minor overcall to 5m with 4+
