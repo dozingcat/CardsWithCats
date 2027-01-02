@@ -6437,6 +6437,25 @@ List<SaycRule> advanceDoubleRules(
           h.hcp >= minHcp &&
           strongTrumpHolding(h, theirSuit, highLevel: highLevel),
     ));
+    if (theirOpening == ContractBid(1, Suit.spades) &&
+        over == ContractBid(4, Suit.spades)) {
+      // After 1S-P-4S-X-P, bidding means the five level, usually in a poor
+      // fit without a five-card suit. In self-play scored double dummy,
+      // passing was slightly better with those hands (and much better if
+      // they double us when we go down), and worse with a longer suit.
+      // Over 4H, bidding 4S is cheap enough that it's better than passing.
+      rules.add(SaycRule(
+        BidAction.pass(),
+        BidMeaning(
+          description:
+              "Leaving the double in: no five-card suit to bid at the five level",
+          suitLengths: {
+            for (final s in Suit.values)
+              if (s != theirSuit) s: const Range(high: 4),
+          },
+        ),
+      ));
+    }
   }
   if (!forced && !redoubled) {
     rules.add(SaycRule(
@@ -7948,23 +7967,43 @@ List<SaycRule> sandwichActionRules(ContractBid firstBid, ContractBid secondBid) 
             _overcallSuitChoice(h, {theirSuit}) == s,
       ));
     }
-    rules.add(SaycRule(
-      BidAction.double(),
-      BidMeaning(
-        description:
-            "Takeout double of their raised suit (support for the unbid suits, or 17+ any shape)",
-        totalPoints: const Range(low: 13),
-        artificial: true,
-      ),
-      ignoreInfo: true,
-      require: (h) =>
-          (h.totalPoints >= 13 &&
-              h.count(theirSuit) <= 2 &&
-              Suit.values
-                  .where((s) => s != theirSuit)
-                  .every((s) => h.count(s) >= 3)) ||
-          h.hcp >= 17,
-    ));
+    // Doubling usually makes partner bid at a high level, so it only pays
+    // when their raise can be weak: a single raise, a major opening
+    // jumped to game, or a raise of a weak opening below game. After a limit
+    // raise, or a weak opening raised to game, partner has too little. In
+    // self-play scored double dummy, doubling then lost about 1 IMP and 5
+    // IMPs respectively compared with passing, and 17+ HCP didn't make it a
+    // winner.
+    final limitRaise = firstBid.count == 1 && secondBid.count == 3;
+    final gameRaise = secondBid.count >= _gameLevel(theirSuit);
+    final preemptiveGameRaise =
+        gameRaise && firstBid.count == 1 && _isMajor(theirSuit);
+    final strongGameRaise = gameRaise && !preemptiveGameRaise;
+    // Over 1M-P-4M the double gains less, and only if they rarely double us
+    // when we go down, so it needs extra strength.
+    final minHcp = preemptiveGameRaise ? 15 : 0;
+    if (!limitRaise && !strongGameRaise) {
+      rules.add(SaycRule(
+        BidAction.double(),
+        BidMeaning(
+          description: "Takeout double of their raised suit "
+              "(${preemptiveGameRaise ? '15+ HCP with ' : ''}"
+              "support for the unbid suits, or 17+ any shape)",
+          hcp: preemptiveGameRaise ? Range(low: minHcp) : null,
+          totalPoints: Range(low: preemptiveGameRaise ? minHcp : 13),
+          artificial: true,
+        ),
+        ignoreInfo: true,
+        require: (h) =>
+            (h.totalPoints >= 13 &&
+                h.hcp >= minHcp &&
+                h.count(theirSuit) <= 2 &&
+                Suit.values
+                    .where((s) => s != theirSuit)
+                    .every((s) => h.count(s) >= 3)) ||
+            h.hcp >= 17,
+      ));
+    }
   } else {
     // They bid two different suits.
     final unbid =
