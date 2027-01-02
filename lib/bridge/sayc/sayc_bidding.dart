@@ -7967,6 +7967,30 @@ List<SaycRule> sandwichActionRules(ContractBid firstBid, ContractBid secondBid) 
             _overcallSuitChoice(h, {theirSuit}) == s,
       ));
     }
+    // Over a weak two raised to three, a long suit is worth bidding at the
+    // four level. Self-play scored double dummy strongly favored 4H over
+    // passing or doubling with these hands. A minor at the four level was
+    // better than passing but worse than a double, so it comes after it.
+    // Over a limit raise, passing was as good.
+    final fourLevelSuits = [
+      if (firstBid.count == 2 && secondBid.count == 3)
+        for (final s in Suit.values)
+          if (s != theirSuit && cheapestLevel(s, over) == 4) s
+    ];
+    if (fourLevelSuits.contains(Suit.hearts)) {
+      rules.add(SaycRule(
+        BidAction.contract(4, Suit.hearts),
+        BidMeaning(
+          description: "Overcall of their raised weak two: "
+              "6+ hearts with 13+ points, or 5 hearts with 16+",
+          totalPoints: const Range(low: 13),
+          suitLengths: {Suit.hearts: const Range(low: 5)},
+        ),
+        require: (h) =>
+            (h.count(Suit.hearts) >= 6 || h.totalPoints >= 16) &&
+            _overcallSuitChoice(h, {theirSuit}) == Suit.hearts,
+      ));
+    }
     // Doubling usually makes partner bid at a high level, so it only pays
     // when their raise can be weak: a single raise, a major opening
     // jumped to game, or a raise of a weak opening below game. After a limit
@@ -8002,6 +8026,19 @@ List<SaycRule> sandwichActionRules(ContractBid firstBid, ContractBid secondBid) 
                     .where((s) => s != theirSuit)
                     .every((s) => h.count(s) >= 3)) ||
             h.hcp >= 17,
+      ));
+    }
+    for (final s in fourLevelSuits) {
+      if (_isMajor(s)) continue;
+      rules.add(SaycRule(
+        BidAction.contract(4, s),
+        BidMeaning(
+          description: "Overcall of their raised weak two: "
+              "6+ ${_suitNames[s]}, 14+ points",
+          totalPoints: const Range(low: 14),
+          suitLengths: {s: const Range(low: 6)},
+        ),
+        require: (h) => _overcallSuitChoice(h, {theirSuit}) == s,
       ));
     }
   } else {

@@ -315,6 +315,9 @@ consulted.
 - Sandwich/balancing seat with both opponents bidding: over a raised suit,
   sound overcalls, and takeout doubles if the raise can be weak (not over a
   limit raise, or a weak opening raised to game; 15+ HCP over 1M-P-4M);
+  over a weak two raised to three, also 4H with 6+ hearts and 13+ points or
+  5 hearts and 16+, and four of a minor with 6+ cards and 14+ points if the
+  hand doesn't qualify for a double;
   over two different suits, a double showing 4+ in both unbid suits, a
   notrump overcall with both stoppers, or a sound suit overcall; over a 1NT response, sound overcalls and a
   takeout double of the opening suit; over a 2NT response, overcalls with a
