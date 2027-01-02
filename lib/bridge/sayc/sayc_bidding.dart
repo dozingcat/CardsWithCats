@@ -6454,9 +6454,6 @@ List<SaycRule> advanceDoubleRules(
               if (s != theirSuit) s: const Range(high: 4),
           },
         ),
-        ignoreInfo: true,
-        require: (h) => Suit.values
-            .every((s) => s == theirSuit || h.count(s) <= 4),
       ));
     }
   }
