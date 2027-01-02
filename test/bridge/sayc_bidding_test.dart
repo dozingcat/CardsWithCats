@@ -2435,6 +2435,30 @@ void main() {
           "4S");
     });
 
+    test("four-level overcall of a raised weak two", () {
+      final h = ["2S", "pass", "3S"];
+      // Six hearts with opening values, or five with extra strength.
+      expect(openingBid("A4", "AK65432", "A4", "J3", history: h), "4H");
+      expect(openingBid("A4", "AK65432", "A4", "Q3", history: h), "4H");
+      expect(openingBid("4", "AQJ975", "KQ4", "J32", history: h), "4H");
+      expect(openingBid("A4", "AKJ32", "KJ42", "32", history: h), "4H");
+      expect(openingBid("K43", "AQJ32", "K42", "32", history: h), "Pass");
+      expect(openingBid("43", "QJ9754", "K42", "K2", history: h), "Pass");
+      // Minors need six cards, and a takeout double comes first.
+      for (final open in ["2H", "2S"]) {
+        final h = [open, "pass", "3${open[1]}"];
+        expect(openingBid("43", "43", "AKJ975", "KQ2", history: h), "4D");
+        expect(openingBid("43", "43", "KQ2", "AKJ975", history: h), "4C");
+        expect(openingBid("43", "43", "AKJ97", "KQ32", history: h), "Pass");
+      }
+      expect(openingBid("4", "A32", "KQJ975", "K32", history: h), "Double");
+      // Not over a limit raise.
+      expect(
+          openingBid("A4", "AK65432", "A4", "J3",
+              history: ["1S", "pass", "3S"]),
+          "Pass");
+    });
+
     test("sandwich seat over a 1NT response", () {
       expect(
           openingBid("4", "AKJ432", "AJ5", "432",
